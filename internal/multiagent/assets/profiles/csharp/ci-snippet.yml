@@ -1,0 +1,14 @@
+name: csharp-profile
+
+steps:
+  - name: Setup
+    run: [SETUP_COMMAND]
+
+  - name: Lint
+    run: [LINT_COMMAND]
+
+  - name: Test
+    run: [TEST_COMMAND]
+
+  - name: Build
+    run: [BUILD_COMMAND]

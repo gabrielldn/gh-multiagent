@@ -1,0 +1,282 @@
+package multiagent
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+func requiredSectionTitles() []string {
+	return []string{
+		"Visao Geral",
+		"Guardrails",
+		"Guardrails de Implementacao",
+		"Quality Gates",
+		"Linguagem Ubiqua",
+		"Bounded Contexts",
+		"Fluxo Operacional",
+		"Compatibilidade Multi-Agent",
+	}
+}
+
+func Doctor(options SyncOptions) (DoctorReport, error) {
+	root, err := resolveRoot(options.Path)
+	if err != nil {
+		return DoctorReport{}, err
+	}
+
+	report := DoctorReport{
+		Status: "ok",
+		Root:   root,
+	}
+
+	if fileExists(filepath.Join(root, "AGENT.md")) {
+		report.Issues = append(report.Issues, Issue{
+			Code:     "legacy_agent_file",
+			Path:     "AGENT.md",
+			Message:  "Legacy AGENT.md file still exists. Use AGENTS.md as the only canonical file.",
+			Severity: "error",
+		})
+	}
+
+	agentsPath := filepath.Join(root, "AGENTS.md")
+	agents, err := readFile(agentsPath)
+	if err != nil {
+		report.Issues = append(report.Issues, Issue{
+			Code:     "missing_agents",
+			Path:     "AGENTS.md",
+			Message:  "AGENTS.md is missing.",
+			Severity: "error",
+		})
+		report.Status = "error"
+		return report, nil
+	}
+
+	for _, title := range requiredSectionTitles() {
+		if _, extractErr := extractSection(agents, title); extractErr != nil {
+			report.Issues = append(report.Issues, Issue{
+				Code:     "missing_section",
+				Path:     "AGENTS.md",
+				Message:  extractErr.Error(),
+				Severity: "error",
+			})
+		}
+	}
+
+	manifest, manifestErr := loadManifest(root)
+	if manifestErr != nil {
+		report.Issues = append(report.Issues, Issue{
+			Code:     "invalid_manifest",
+			Path:     ".multiagent/manifest.json",
+			Message:  manifestErr.Error(),
+			Severity: "error",
+		})
+		report.Status = "error"
+		return report, nil
+	}
+
+	report.Profile = manifest.Profile
+	report.Archetype = manifest.Archetype
+	report.Toolchain = manifest.Toolchain
+	report.Preset = manifest.Preset
+
+	if !manifest.AllowPlaceholders {
+		if placeholders := FindPlaceholders(agents); len(placeholders) > 0 {
+			report.Issues = append(report.Issues, Issue{
+				Code:     "placeholder_pending",
+				Path:     "AGENTS.md",
+				Message:  fmt.Sprintf("Pending placeholders found: %s", strings.Join(placeholders, ", ")),
+				Severity: "error",
+			})
+		}
+	}
+
+	expected, err := deriveExpectedFiles(agents, manifest)
+	if err != nil {
+		report.Issues = append(report.Issues, Issue{
+			Code:     "render_error",
+			Path:     "AGENTS.md",
+			Message:  err.Error(),
+			Severity: "error",
+		})
+		report.Status = "error"
+		return report, nil
+	}
+
+	expectedMap := map[string]ExpectedFile{}
+	for _, file := range expected {
+		expectedMap[file.Path] = file
+	}
+
+	for _, file := range manifest.ManagedFiles {
+		report.ManagedFiles += 1
+
+		expectedFile, shouldExist := expectedMap[file.Path]
+		if !shouldExist {
+			report.Issues = append(report.Issues, Issue{
+				Code:     "stale_managed_file",
+				Path:     file.Path,
+				Message:  "File is still tracked by the manifest but is no longer expected for the active profile or options.",
+				Severity: "error",
+			})
+			continue
+		}
+
+		currentPath := filepath.Join(root, filepath.FromSlash(file.Path))
+		currentContents, readErr := readFile(currentPath)
+		if readErr != nil {
+			report.Issues = append(report.Issues, Issue{
+				Code:     "missing_managed_file",
+				Path:     file.Path,
+				Message:  "Managed file is missing from the workspace.",
+				Severity: "error",
+			})
+			continue
+		}
+
+		if HashContent(currentContents) != HashContent(expectedFile.Content) {
+			report.Issues = append(report.Issues, Issue{
+				Code:     "out_of_sync",
+				Path:     file.Path,
+				Message:  "Managed file differs from the expected content derived from AGENTS.md.",
+				Severity: "error",
+			})
+		}
+
+		if !manifest.AllowPlaceholders {
+			if placeholders := FindPlaceholders(currentContents); len(placeholders) > 0 {
+				report.Issues = append(report.Issues, Issue{
+					Code:     "placeholder_pending",
+					Path:     file.Path,
+					Message:  fmt.Sprintf("Pending placeholders found: %s", strings.Join(placeholders, ", ")),
+					Severity: "error",
+				})
+			}
+		}
+
+		if file.Kind == "profile" || file.Kind == "profile-example" {
+			if manifest.Archetype == "" {
+				report.Issues = append(report.Issues, Issue{
+					Code:     "manifest_archetype_divergence",
+					Path:     ".multiagent/manifest.json",
+					Message:  "Manifest is missing the active archetype metadata.",
+					Severity: "error",
+				})
+			}
+		}
+	}
+
+	for pathValue := range expectedMap {
+		managed := false
+		for _, file := range manifest.ManagedFiles {
+			if file.Path == pathValue {
+				managed = true
+				break
+			}
+		}
+
+		if !managed {
+			report.Issues = append(report.Issues, Issue{
+				Code:     "manifest_profile_divergence",
+				Path:     pathValue,
+				Message:  "Expected managed file is missing from the manifest.",
+				Severity: "error",
+			})
+		}
+	}
+
+	profileRoot := filepath.Join(root, ".multiagent", "profile")
+	if fileExists(profileRoot) {
+		_ = filepath.Walk(profileRoot, func(target string, info os.FileInfo, walkErr error) error {
+			if walkErr != nil || info == nil || info.IsDir() {
+				return nil
+			}
+
+			relative, err := filepath.Rel(root, target)
+			if err != nil {
+				return nil
+			}
+
+			normalized := filepath.ToSlash(relative)
+			if _, exists := expectedMap[normalized]; exists {
+				return nil
+			}
+
+			report.Issues = append(report.Issues, Issue{
+				Code:     "stale_profile_file",
+				Path:     normalized,
+				Message:  "File lives under the extension-owned .multiagent/profile area but is not expected for the active profile.",
+				Severity: "error",
+			})
+			return nil
+		})
+	}
+
+	if len(report.Issues) > 0 {
+		report.Status = "error"
+		sort.Slice(report.Issues, func(left, right int) bool {
+			if report.Issues[left].Path == report.Issues[right].Path {
+				return report.Issues[left].Code < report.Issues[right].Code
+			}
+
+			return report.Issues[left].Path < report.Issues[right].Path
+		})
+	}
+
+	return report, nil
+}
+
+func FormatDoctorReport(report DoctorReport, asJSON bool) (string, error) {
+	if asJSON {
+		contents, err := json.MarshalIndent(report, "", "  ")
+		if err != nil {
+			return "", err
+		}
+
+		return string(contents) + "\n", nil
+	}
+
+	if report.Status == "ok" {
+		return fmt.Sprintf(
+			"Workspace is aligned with AGENTS.md.\nProfile: %s\nArchetype: %s\nToolchain: %s\nPreset: %s\nManaged files: %d\n",
+			report.Profile,
+			report.Archetype,
+			report.Toolchain,
+			report.Preset,
+			report.ManagedFiles,
+		), nil
+	}
+
+	var builder strings.Builder
+	builder.WriteString("Detected drift or policy issues:\n")
+	for _, issue := range report.Issues {
+		pathValue := issue.Path
+		if pathValue == "" {
+			pathValue = "(workspace)"
+		}
+
+		builder.WriteString(fmt.Sprintf("- [%s] %s: %s\n", issue.Code, pathValue, issue.Message))
+	}
+
+	return builder.String(), nil
+}
+
+func DoctorExitCode(report DoctorReport) int {
+	if report.Status == "ok" {
+		return 0
+	}
+
+	return 1
+}
+
+func cleanTestWorkspace(pathValue string) error {
+	if err := os.RemoveAll(pathValue); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	return os.MkdirAll(pathValue, 0o755)
+}

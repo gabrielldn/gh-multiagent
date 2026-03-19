@@ -1,0 +1,588 @@
+package multiagent
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type stringSliceFlag []string
+
+func (flagValue *stringSliceFlag) String() string {
+	return strings.Join(*flagValue, ",")
+}
+
+func (flagValue *stringSliceFlag) Set(value string) error {
+	*flagValue = append(*flagValue, value)
+	return nil
+}
+
+type App struct {
+	stdin   io.Reader
+	stdout  io.Writer
+	stderr  io.Writer
+	version VersionInfo
+}
+
+func NewApp(stdin io.Reader, stdout io.Writer, stderr io.Writer, version VersionInfo) *App {
+	return &App{
+		stdin:   stdin,
+		stdout:  stdout,
+		stderr:  stderr,
+		version: version,
+	}
+}
+
+func (app *App) Run(args []string) int {
+	if len(args) == 0 {
+		app.printRootHelp()
+		return 0
+	}
+
+	switch args[0] {
+	case "init":
+		return app.runInit(args[1:])
+	case "sync":
+		return app.runSync(args[1:])
+	case "doctor":
+		return app.runDoctor(args[1:])
+	case "profile":
+		return app.runProfile(args[1:])
+	case "version":
+		return app.runVersion()
+	case "help", "--help", "-h":
+		app.printRootHelp()
+		return 0
+	default:
+		fmt.Fprintf(app.stderr, "unknown command: %s\n\n", args[0])
+		app.printRootHelp()
+		return 1
+	}
+}
+
+func (app *App) printRootHelp() {
+	fmt.Fprint(app.stdout, `gh multiagent
+
+Usage:
+  gh multiagent init [--path <dir>] [--profile <name>] [--archetype <name>] [--toolchain <name>] [--preset strong|minimal]
+  gh multiagent sync [--path <dir>] [--prune]
+  gh multiagent doctor [--path <dir>] [--json]
+  gh multiagent profile list
+  gh multiagent profile use <name> [--path <dir>] [--include-example]
+  gh multiagent version
+
+The extension keeps AGENTS.md as the canonical policy file and manages the
+derived compatibility layer for Claude, Copilot and Cursor.
+`)
+}
+
+func (app *App) runVersion() int {
+	fmt.Fprintf(
+		app.stdout,
+		"gh-multiagent %s (commit %s, built %s)\n",
+		app.version.Version,
+		app.version.Commit,
+		app.version.BuildDate,
+	)
+	return 0
+}
+
+func (app *App) runProfile(args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(app.stderr, "missing profile subcommand")
+		return 1
+	}
+
+	switch args[0] {
+	case "list":
+		for _, profile := range AvailableProfiles() {
+			fmt.Fprintf(app.stdout, "%s\t%s\n", profile.Name, profile.Description)
+		}
+		return 0
+	case "use":
+		return app.runProfileUse(args[1:])
+	default:
+		fmt.Fprintf(app.stderr, "unknown profile subcommand: %s\n", args[0])
+		return 1
+	}
+}
+
+func (app *App) runProfileUse(args []string) int {
+	profileName := ""
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		profileName = args[0]
+		args = args[1:]
+	}
+
+	fs := flag.NewFlagSet("profile use", flag.ContinueOnError)
+	fs.SetOutput(app.stderr)
+
+	pathValue := fs.String("path", ".", "Path to the target repository")
+	includeExample := fs.Bool("include-example", false, "Also manage the profile example files")
+	force := fs.Bool("force", false, "Allow overwriting unmanaged compatibility files")
+
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+
+	if profileName == "" && fs.NArg() != 1 {
+		fmt.Fprintln(app.stderr, "usage: gh multiagent profile use <name> [--path <dir>] [--include-example]")
+		return 1
+	}
+	if profileName == "" {
+		profileName = fs.Arg(0)
+	}
+	if profileName == "" {
+		fmt.Fprintln(app.stderr, "usage: gh multiagent profile use <name> [--path <dir>] [--include-example]")
+		return 1
+	}
+
+	var includeExampleValue *bool
+	fs.Visit(func(item *flag.Flag) {
+		if item.Name == "include-example" {
+			value := *includeExample
+			includeExampleValue = &value
+		}
+	})
+
+	if err := UseProfile(ProfileUseOptions{
+		Path:           *pathValue,
+		Profile:        profileName,
+		IncludeExample: includeExampleValue,
+		Force:          *force,
+		Prune:          true,
+		Version:        app.version,
+	}); err != nil {
+		fmt.Fprintln(app.stderr, err)
+		return 1
+	}
+
+	fmt.Fprintf(app.stdout, "Activated profile %s.\n", profileName)
+	return 0
+}
+
+func (app *App) runSync(args []string) int {
+	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
+	fs.SetOutput(app.stderr)
+
+	pathValue := fs.String("path", ".", "Path to the target repository")
+	prune := fs.Bool("prune", false, "Remove stale managed files from old profiles or options")
+	force := fs.Bool("force", false, "Allow overwriting unmanaged compatibility files")
+
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+
+	if err := SyncProject(SyncOptions{
+		Path:    *pathValue,
+		Prune:   *prune,
+		Force:   *force,
+		Version: app.version,
+	}); err != nil {
+		fmt.Fprintln(app.stderr, err)
+		return 1
+	}
+
+	fmt.Fprintln(app.stdout, "Synced multi-agent files from AGENTS.md.")
+	return 0
+}
+
+func (app *App) runDoctor(args []string) int {
+	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	fs.SetOutput(app.stderr)
+
+	pathValue := fs.String("path", ".", "Path to the target repository")
+	asJSON := fs.Bool("json", false, "Emit machine-readable JSON")
+
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+
+	report, err := Doctor(SyncOptions{
+		Path:    *pathValue,
+		Version: app.version,
+	})
+	if err != nil {
+		fmt.Fprintln(app.stderr, err)
+		return 1
+	}
+
+	output, err := FormatDoctorReport(report, *asJSON)
+	if err != nil {
+		fmt.Fprintln(app.stderr, err)
+		return 1
+	}
+
+	fmt.Fprint(app.stdout, output)
+	return DoctorExitCode(report)
+}
+
+func (app *App) runInit(args []string) int {
+	fs := flag.NewFlagSet("init", flag.ContinueOnError)
+	fs.SetOutput(app.stderr)
+
+	pathValue := fs.String("path", ".", "Path to the target repository")
+	profile := fs.String("profile", "", "Profile to materialize")
+	archetype := fs.String("archetype", "", "Target archetype: api|worker|library|cli|webapp|distributed|generic")
+	toolchain := fs.String("toolchain", toolchainAuto, "Toolchain to render: auto|uv|cargo|maven|dotnet|custom")
+	preset := fs.String("preset", defaultPreset, "Policy preset: strong|minimal")
+	force := fs.Bool("force", false, "Allow overwriting unmanaged compatibility files")
+	nonInteractive := fs.Bool("non-interactive", false, "Disable interactive prompts")
+	includeExample := fs.Bool("include-example", false, "Also manage the profile example files")
+	allowPlaceholders := fs.Bool("allow-placeholders", false, "Keep placeholders when commands cannot be resolved automatically")
+	projectName := fs.String("project-name", "", "Project name for AGENTS.md")
+	productSummary := fs.String("product-summary", "", "Product summary for AGENTS.md")
+	setupCommand := fs.String("setup-command", "", "Canonical setup command")
+	lintCommand := fs.String("lint-command", "", "Canonical lint command")
+	testCommand := fs.String("test-command", "", "Canonical test command")
+	buildCommand := fs.String("build-command", "", "Canonical build command")
+
+	var guardrails stringSliceFlag
+	var languageMap stringSliceFlag
+	var boundedContexts stringSliceFlag
+	var steps stringSliceFlag
+	fs.Var(&guardrails, "guardrail", "Repeatable product guardrail")
+	fs.Var(&languageMap, "language-map", "Repeatable language map entry in local:canonical format")
+	fs.Var(&boundedContexts, "bounded-context", "Repeatable bounded context in name:description format")
+	fs.Var(&steps, "step", "Repeatable operational step")
+
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+
+	root, err := resolveRoot(*pathValue)
+	if err != nil {
+		fmt.Fprintln(app.stderr, err)
+		return 1
+	}
+
+	agentsPath := filepath.Join(root, "AGENTS.md")
+	needsScaffold := !fileExists(agentsPath)
+
+	selectedProfile := firstNonEmpty(*profile, inferProfile(root))
+	selectedArchetype := firstNonEmpty(*archetype, inferArchetype(root, ""))
+	selectedToolchain := *toolchain
+	selectedPreset := normalizePreset(*preset)
+	selectedAllowPlaceholders := *allowPlaceholders
+
+	scaffold := Scaffold{
+		ProjectName:       *projectName,
+		ProductSummary:    *productSummary,
+		ProductGuardrails: []string(guardrails),
+		SetupCommand:      *setupCommand,
+		LintCommand:       *lintCommand,
+		TestCommand:       *testCommand,
+		BuildCommand:      *buildCommand,
+		LanguageMap:       parseLanguageEntries(languageMap),
+		BoundedContexts:   parseBoundedContexts(boundedContexts),
+		OperationalSteps:  []string(steps),
+	}
+
+	customizationMode := "flags"
+
+	if needsScaffold && !*nonInteractive {
+		customizationMode = "wizard"
+		selectedProfile = app.profileFromWizard(root, selectedProfile)
+		if selectedProfile == "" {
+			return 1
+		}
+		selectedArchetype = app.archetypeFromWizard(root, selectedArchetype)
+		selectedToolchain = app.toolchainFromWizard(selectedProfile, selectedToolchain)
+		selectedPreset = app.presetFromWizard(selectedPreset)
+		selectedAllowPlaceholders = app.allowPlaceholdersFromWizard(selectedAllowPlaceholders)
+		scaffold, err = app.collectScaffold(
+			root,
+			scaffold,
+			selectedProfile,
+			selectedArchetype,
+			selectedToolchain,
+			selectedPreset,
+			selectedAllowPlaceholders,
+		)
+		if err != nil {
+			fmt.Fprintln(app.stderr, err)
+			return 1
+		}
+	}
+
+	if selectedProfile == "" {
+		if needsScaffold {
+			fmt.Fprintln(app.stderr, "profile is required; pass --profile or use interactive mode")
+		} else {
+			fmt.Fprintln(app.stderr, "profile is required when retrofitting an existing AGENTS.md")
+		}
+		return 1
+	}
+	if !IsSupportedArchetype(normalizeArchetype(selectedArchetype)) {
+		fmt.Fprintln(app.stderr, "unsupported archetype")
+		return 1
+	}
+	if !IsSupportedToolchain(selectedToolchain) {
+		fmt.Fprintln(app.stderr, "unsupported toolchain")
+		return 1
+	}
+
+	if !needsScaffold {
+		customizationMode = "retrofit"
+	}
+
+	if err := InitProject(InitOptions{
+		Path:              root,
+		Profile:           selectedProfile,
+		Archetype:         selectedArchetype,
+		Toolchain:         selectedToolchain,
+		Preset:            selectedPreset,
+		Force:             *force,
+		NonInteractive:    *nonInteractive,
+		IncludeExample:    *includeExample,
+		AllowPlaceholders: selectedAllowPlaceholders,
+		Scaffold:          scaffold,
+		CustomizationMode: customizationMode,
+		Version:           app.version,
+	}); err != nil {
+		fmt.Fprintln(app.stderr, err)
+		return 1
+	}
+
+	fmt.Fprintf(app.stdout, "Initialized multi-agent layer with profile %s.\n", selectedProfile)
+	return 0
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+
+	return ""
+}
+
+func parseLanguageEntries(values []string) []LanguageMapEntry {
+	result := []LanguageMapEntry{}
+	for _, value := range values {
+		parts := strings.SplitN(value, ":", 2)
+		if len(parts) != 2 {
+			continue
+		}
+
+		result = append(result, LanguageMapEntry{
+			Local:     strings.TrimSpace(parts[0]),
+			Canonical: strings.TrimSpace(parts[1]),
+		})
+	}
+
+	return result
+}
+
+func parseBoundedContexts(values []string) []BoundedContext {
+	result := []BoundedContext{}
+	for _, value := range values {
+		parts := strings.SplitN(value, ":", 2)
+		if len(parts) != 2 {
+			continue
+		}
+
+		result = append(result, BoundedContext{
+			Name:        strings.TrimSpace(parts[0]),
+			Description: strings.TrimSpace(parts[1]),
+		})
+	}
+
+	return result
+}
+
+func (app *App) collectScaffold(root string, seed Scaffold, profile string, archetype string, toolchain string, preset string, allowPlaceholders bool) (Scaffold, error) {
+	reader := bufio.NewReader(app.stdin)
+	scaffold := normalizeScaffold(seed)
+
+	scaffold.ProjectName = app.promptRequired(reader, "Project name", firstNonEmpty(scaffold.ProjectName, filepath.Base(root)))
+	scaffold.ProductSummary = app.promptRequired(reader, "Product summary", firstNonEmpty(scaffold.ProductSummary, "um produto com governanca multi-agent, guardrails de alto padrao e ownership explicito"))
+
+	recommendedCommands, hasRecommended := defaultGateCommands(profile, toolchain)
+	if allowPlaceholders && !hasRecommended {
+		recommendedCommands = placeholderGateCommands()
+	}
+
+	scaffold.SetupCommand = app.promptRequired(reader, "Setup command", firstNonEmpty(scaffold.SetupCommand, recommendedCommands.Setup))
+	scaffold.LintCommand = app.promptRequired(reader, "Lint command", firstNonEmpty(scaffold.LintCommand, recommendedCommands.Lint))
+	scaffold.TestCommand = app.promptRequired(reader, "Test command", firstNonEmpty(scaffold.TestCommand, recommendedCommands.Test))
+	scaffold.BuildCommand = app.promptRequired(reader, "Build command", firstNonEmpty(scaffold.BuildCommand, recommendedCommands.Build))
+
+	guardrails := []string{}
+	for index, fallback := range defaultGuardrails(preset) {
+		guardrails = append(guardrails, app.promptRequired(
+			reader,
+			fmt.Sprintf("Guardrail %d", index+1),
+			firstNonEmpty(valueAt(scaffold.ProductGuardrails, index), fallback),
+		))
+	}
+	scaffold.ProductGuardrails = guardrails
+
+	languageInput := app.promptRequired(
+		reader,
+		"Language map entries (local:canonical; separate multiple items with ';')",
+		serializeLanguageMap(scaffold.LanguageMap),
+	)
+	scaffold.LanguageMap = parseLanguageEntries(strings.Split(languageInput, ";"))
+
+	contextInput := app.promptRequired(
+		reader,
+		"Bounded contexts (name:description; separate multiple items with ';')",
+		serializeBoundedContexts(defaultBoundedContexts(archetype), scaffold.BoundedContexts),
+	)
+	scaffold.BoundedContexts = parseBoundedContexts(strings.Split(contextInput, ";"))
+
+	steps := []string{}
+	for index, fallback := range defaultOperationalSteps(preset, archetype) {
+		steps = append(steps, app.promptRequired(
+			reader,
+			fmt.Sprintf("Operational step %d", index+1),
+			firstNonEmpty(valueAt(scaffold.OperationalSteps, index), fallback),
+		))
+	}
+	scaffold.OperationalSteps = steps
+
+	return prepareScaffold(root, profile, archetype, toolchain, preset, allowPlaceholders, scaffold)
+}
+
+func serializeLanguageMap(values []LanguageMapEntry) string {
+	if len(values) == 0 {
+		values = defaultLanguageMap()
+	}
+
+	items := make([]string, 0, len(values))
+	for _, entry := range values {
+		items = append(items, strings.TrimSpace(entry.Local)+":"+strings.TrimSpace(entry.Canonical))
+	}
+
+	return strings.Join(items, ";")
+}
+
+func serializeBoundedContexts(fallback []BoundedContext, values []BoundedContext) string {
+	if len(values) == 0 {
+		values = fallback
+	}
+
+	items := make([]string, 0, len(values))
+	for _, entry := range values {
+		items = append(items, strings.TrimSpace(entry.Name)+":"+strings.TrimSpace(entry.Description))
+	}
+
+	return strings.Join(items, ";")
+}
+
+func valueAt(values []string, index int) string {
+	if index >= 0 && index < len(values) {
+		return values[index]
+	}
+
+	return ""
+}
+
+func (app *App) profileFromWizard(root string, current string) string {
+	if current != "" {
+		return current
+	}
+
+	reader := bufio.NewReader(app.stdin)
+	profiles := AvailableProfiles()
+
+	fmt.Fprintf(app.stdout, "Select a profile for %s:\n", filepath.Base(root))
+	for index, profile := range profiles {
+		fmt.Fprintf(app.stdout, "  %d. %s - %s\n", index+1, profile.Name, profile.Description)
+	}
+
+	for {
+		fmt.Fprint(app.stdout, "Profile number [1]: ")
+		raw, err := reader.ReadString('\n')
+		if err != nil && err != io.EOF {
+			return ""
+		}
+
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return profiles[0].Name
+		}
+
+		value, convErr := strconv.Atoi(raw)
+		if convErr == nil && value >= 1 && value <= len(profiles) {
+			return profiles[value-1].Name
+		}
+
+		fmt.Fprintln(app.stdout, "Choose one of the listed profile numbers.")
+	}
+}
+
+func (app *App) archetypeFromWizard(root string, current string) string {
+	reader := bufio.NewReader(app.stdin)
+	fallback := firstNonEmpty(current, inferArchetype(root, ""))
+	return app.promptRequired(
+		reader,
+		"Archetype (api|worker|library|cli|webapp|distributed|generic)",
+		fallback,
+	)
+}
+
+func (app *App) toolchainFromWizard(profile string, current string) string {
+	reader := bufio.NewReader(app.stdin)
+	fallback := current
+	if fallback == "" || fallback == toolchainAuto {
+		fallback = defaultToolchainForProfile(profile)
+	}
+	return app.promptRequired(
+		reader,
+		"Toolchain (uv|cargo|maven|dotnet|custom)",
+		fallback,
+	)
+}
+
+func (app *App) presetFromWizard(current string) string {
+	reader := bufio.NewReader(app.stdin)
+	return app.promptRequired(reader, "Preset (strong|minimal)", firstNonEmpty(current, defaultPreset))
+}
+
+func (app *App) allowPlaceholdersFromWizard(current bool) bool {
+	reader := bufio.NewReader(app.stdin)
+	fallback := "n"
+	if current {
+		fallback = "y"
+	}
+
+	for {
+		value := strings.ToLower(app.promptRequired(reader, "Allow placeholders? (y/n)", fallback))
+		switch value {
+		case "y", "yes":
+			return true
+		case "n", "no":
+			return false
+		}
+	}
+}
+
+func (app *App) promptRequired(reader *bufio.Reader, label string, fallback string) string {
+	for {
+		if fallback != "" {
+			fmt.Fprintf(app.stdout, "%s [%s]: ", label, fallback)
+		} else {
+			fmt.Fprintf(app.stdout, "%s: ", label)
+		}
+
+		raw, err := reader.ReadString('\n')
+		if err != nil && err != io.EOF {
+			return fallback
+		}
+
+		value := strings.TrimSpace(raw)
+		if value == "" {
+			value = fallback
+		}
+		if value != "" {
+			return value
+		}
+	}
+}

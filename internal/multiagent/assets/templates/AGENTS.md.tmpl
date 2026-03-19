@@ -1,0 +1,122 @@
+# {{.ProjectName}} AGENTS
+
+## Visao Geral
+
+`{{.ProjectName}}` e {{.ProductSummary}}.
+
+Este repositorio usa uma camada reutilizavel de governanca multi-agent para
+operar com agentes de I.A. sob guardrails explicitos em stacks variadas.
+`AGENTS.md` e a politica canonica do workspace; arquivos derivados para Claude,
+GitHub Copilot e Cursor devem ser regenerados com `gh multiagent sync`.
+
+## Guardrails
+
+{{- range .ProductGuardrails }}
+- {{ . }}
+{{- end }}
+
+## Guardrails de Implementacao
+
+Esta secao define a politica oficial do repositorio para implementacoes feitas
+por agentes e para qualquer alteracao aceita no workspace. Regras de produto
+continuam em `## Guardrails`; regras de engenharia e aceite ficam aqui.
+
+- Toda alteracao, ajuste, feature nova ou correcao de bug deve obedecer a
+  estrutura `DDD` vigente, os bounded contexts definidos neste repositorio, o
+  ownership do contexto dono e as melhores praticas organizacionais do produto.
+- `SOLID`, `Clean Code`, `DRY` e `YAGNI` sao defaults de engenharia. Nao aceite
+  solucao que misture responsabilidades, duplique comportamento relevante,
+  antecipe complexidade sem necessidade ou aumente acoplamento entre contextos.
+- `Design Patterns` devem ser adotados em conjunto com `DDD`, mas somente
+  quando reduzirem acoplamento, duplicacao ou risco operacional. Nao aceitar
+  solucao ad hoc que atravesse fronteiras de dominio sem justificativa ou
+  introduza padroes por modismo.
+- Toda alteracao deve seguir `TDD` como fluxo padrao: escrever o teste primeiro,
+  executar o ciclo `red -> green -> refactor` e so entao consolidar a
+  implementacao.
+- `DDD` continua obrigatorio mesmo em projetos que nao sao business apps
+  classicos. Quando o dominio nao for institucional ou transacional, trate
+  bounded contexts como modulos, componentes ou subsistemas com ownership
+  explicito.
+- {{ .ReviewPolicy }}
+- {{ .TestingPolicy }}
+- {{ .SecurityPolicy }}
+- {{ .CleanArchitecturePolicy }}
+- {{ .FeatureFlagsPolicy }}
+- {{ .OpenAPIPolicy }}
+- {{ .MicroservicesPolicy }}
+- O criterio minimo de aceite exige `{{ .TestCommand }}` completo verde no
+  projeto adotante. Uma mudanca nao pode ser aceita se falhar nos testes novos,
+  nos testes existentes ou em qualquer regressao descoberta pela suite completa.
+- Nao aceitar mudanca sem teste primeiro, mudanca que viole `DDD` do contexto
+  dono, mudanca que introduza estrutura sem `Design Patterns` coerentes ou
+  mudanca que quebre qualquer `TDD` existente no workspace.
+
+## Quality Gates
+
+- `{{ .SetupCommand }}`
+- `{{ .LintCommand }}`
+- `{{ .TestCommand }}`
+- `{{ .BuildCommand }}`
+- Use estes comandos como contrato canonico do projeto adotante.
+- Rode `gh multiagent doctor` sempre que a camada institucional ou os arquivos
+  derivados forem alterados.
+
+## Linguagem Ubiqua
+
+{{- range .LanguageMap }}
+- `{{ .Local }}` -> `{{ .Canonical }}`
+{{- end }}
+
+## Bounded Contexts
+
+{{- range .BoundedContexts }}
+- `{{ .Name }}`: {{ .Description }}
+{{- end }}
+
+## Fluxo Operacional
+
+{{- range $index, $step := .OperationalSteps }}
+{{ add1 $index }}. {{ $step }}
+{{- end }}
+
+## Mapa do Repositorio
+
+- `AGENTS.md`: politica canonica do workspace.
+- `.multiagent/manifest.json`: manifesto de ownership, bundle, profile e
+  arquivos gerenciados.
+- `.multiagent/profile/*`: profile ativo, snippet de CI e exemplo opcional.
+- `.github/`, `.cursor/` e `.claude/`: arquivos derivados para as ferramentas
+  suportadas.
+
+## Compatibilidade Multi-Agent
+
+- `Codex` usa `AGENTS.md` diretamente como contexto persistente.
+- `Claude` recebe a mesma politica por `CLAUDE.md` e `.claude/settings.json`.
+- `GitHub Copilot` e o ecossistema GitHub recebem a mesma politica por
+  `.github/copilot-instructions.md` e `.github/instructions/*.instructions.md`.
+- `Cursor` recebe a mesma politica por `.cursor/rules/*.mdc`.
+- Depois de editar `AGENTS.md`, o fluxo preferencial passa a ser
+  `gh multiagent sync`.
+- Valide drift, placeholders pendentes e divergencias com
+  `gh multiagent doctor`.
+- Em qualquer divergencia entre arquivos por ferramenta, `AGENTS.md` vence.
+
+## Defaults Tecnicos
+
+- `Profile`: `{{ .Profile }}`
+- `Archetype`: `{{ .Archetype }}`
+- `Toolchain`: `{{ .Toolchain }}`
+- `Preset`: `{{ .Preset }}`
+- `Allow Placeholders`: `{{ if .AllowPlaceholders }}yes{{ else }}no{{ end }}`
+- A extensao `gh multiagent` entrega o core institucional e os perfis sem impor
+  `Node`, `pnpm` ou o harness interno do template como runtime do produto.
+- Perfis da primeira onda: `python`, `rust`, `java` e `csharp`.
+- O baseline default privilegia `monolith first`, `TDD`, `Code Review`,
+  `shift-left security`, `DDD` e comandos canonicos concretos por toolchain.
+
+## Documentacao de Apoio
+
+- [Profile Guide](./.multiagent/profile/README.md)
+- [CI Snippet](./.multiagent/profile/ci-snippet.yml)
+- [Manifest](./.multiagent/manifest.json)
