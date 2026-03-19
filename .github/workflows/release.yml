@@ -18,4 +18,5 @@ jobs:
       - name: Publish precompiled extension
         uses: cli/gh-extension-precompile@v2
         with:
+          build_script_override: scripts/build-release.sh
           go_version_file: go.mod
