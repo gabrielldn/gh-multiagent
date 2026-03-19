@@ -127,6 +127,189 @@ func normalizeManifest(root string, manifest Manifest, agents string) (Manifest,
 	return output, nil
 }
 
+func parseScaffoldFromAgents(root string, agents string, manifest Manifest) (Scaffold, error) {
+	visaoGeral, err := extractSection(agents, "Visao Geral")
+	if err != nil {
+		return Scaffold{}, err
+	}
+
+	guardrails, err := extractSection(agents, "Guardrails")
+	if err != nil {
+		return Scaffold{}, err
+	}
+
+	qualityGates, err := extractSection(agents, "Quality Gates")
+	if err != nil {
+		return Scaffold{}, err
+	}
+
+	languageSection, err := extractSection(agents, "Linguagem Ubiqua")
+	if err != nil {
+		return Scaffold{}, err
+	}
+
+	boundedContextsSection, err := extractSection(agents, "Bounded Contexts")
+	if err != nil {
+		return Scaffold{}, err
+	}
+
+	operationalFlow, err := extractSection(agents, "Fluxo Operacional")
+	if err != nil {
+		return Scaffold{}, err
+	}
+
+	projectName := parseProjectName(root, agents)
+	gateCommands, err := ParseGateCommands(qualityGates)
+	if err != nil {
+		return Scaffold{}, err
+	}
+
+	return Scaffold{
+		ProjectName:       projectName,
+		ProductSummary:    parseProductSummary(projectName, visaoGeral),
+		ProductGuardrails: parseBulletItems(guardrails),
+		SetupCommand:      gateCommands.Setup,
+		LintCommand:       gateCommands.Lint,
+		TestCommand:       gateCommands.Test,
+		BuildCommand:      gateCommands.Build,
+		LanguageMap:       parseLanguageMapEntries(languageSection),
+		BoundedContexts:   parseBoundedContextSection(boundedContextsSection),
+		OperationalSteps:  parseOperationalSteps(operationalFlow),
+		Profile:           manifest.Profile,
+		Archetype:         manifest.Archetype,
+		Toolchain:         manifest.Toolchain,
+		Preset:            manifest.Preset,
+		AllowPlaceholders: manifest.AllowPlaceholders,
+	}, nil
+}
+
+func parseProjectName(root string, agents string) string {
+	lines := strings.Split(agents, "\n")
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "# ") && strings.HasSuffix(trimmed, " AGENTS") {
+			return strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(trimmed, "# ")), " AGENTS")
+		}
+	}
+
+	return filepath.Base(root)
+}
+
+func parseProductSummary(projectName string, section string) string {
+	for _, line := range strings.Split(section, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+
+		backtickedPrefix := fmt.Sprintf("`%s` e ", projectName)
+		plainPrefix := projectName + " e "
+
+		switch {
+		case strings.HasPrefix(trimmed, backtickedPrefix):
+			return strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(trimmed, backtickedPrefix)), ".")
+		case strings.HasPrefix(trimmed, plainPrefix):
+			return strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(trimmed, plainPrefix)), ".")
+		default:
+			return strings.TrimSuffix(trimmed, ".")
+		}
+	}
+
+	return "um produto com governanca multi-agent, guardrails de alto padrao e ownership explicito"
+}
+
+func parseBulletItems(section string) []string {
+	items := []string{}
+	for _, line := range strings.Split(section, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "- ") {
+			items = append(items, strings.TrimSpace(strings.TrimPrefix(trimmed, "- ")))
+		}
+	}
+
+	return items
+}
+
+func parseLanguageMapEntries(section string) []LanguageMapEntry {
+	items := []LanguageMapEntry{}
+	for _, line := range strings.Split(section, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "- `") {
+			continue
+		}
+
+		parts := strings.SplitN(strings.TrimPrefix(trimmed, "- "), " -> ", 2)
+		if len(parts) != 2 {
+			continue
+		}
+
+		local := strings.Trim(parts[0], "`")
+		canonical := strings.Trim(parts[1], "`")
+		if local == "" || canonical == "" {
+			continue
+		}
+
+		items = append(items, LanguageMapEntry{
+			Local:     local,
+			Canonical: canonical,
+		})
+	}
+
+	return items
+}
+
+func parseBoundedContextSection(section string) []BoundedContext {
+	items := []BoundedContext{}
+	for _, line := range strings.Split(section, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "- `") {
+			continue
+		}
+
+		payload := strings.TrimPrefix(trimmed, "- ")
+		parts := strings.SplitN(payload, ": ", 2)
+		if len(parts) != 2 {
+			continue
+		}
+
+		name := strings.Trim(parts[0], "`")
+		description := strings.TrimSpace(parts[1])
+		if name == "" || description == "" {
+			continue
+		}
+
+		items = append(items, BoundedContext{
+			Name:        name,
+			Description: description,
+		})
+	}
+
+	return items
+}
+
+func parseOperationalSteps(section string) []string {
+	items := []string{}
+	for _, line := range strings.Split(section, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+
+		dot := strings.Index(trimmed, ". ")
+		if dot <= 0 {
+			continue
+		}
+
+		if _, err := fmt.Sscanf(trimmed[:dot], "%d", new(int)); err != nil {
+			continue
+		}
+
+		items = append(items, strings.TrimSpace(trimmed[dot+2:]))
+	}
+
+	return items
+}
+
 func deriveExpectedFiles(agents string, manifest Manifest) ([]ExpectedFile, error) {
 	sections, err := ExtractRequiredSections(agents)
 	if err != nil {
@@ -467,12 +650,59 @@ func UseProfile(options ProfileUseOptions) error {
 		return err
 	}
 
+	agents, err := readFile(filepath.Join(root, "AGENTS.md"))
+	if err != nil {
+		return err
+	}
+
+	scaffold, err := parseScaffoldFromAgents(root, agents, manifest)
+	if err != nil {
+		return err
+	}
+
 	manifest.Profile = options.Profile
+	manifest.Toolchain = defaultToolchainForProfile(options.Profile)
 	if options.IncludeExample != nil {
 		manifest.IncludeExample = *options.IncludeExample
 	}
 	if manifest.BundleVersion == "" {
 		manifest.BundleVersion = options.Version.Version
+	}
+
+	scaffold.Profile = manifest.Profile
+	scaffold.Toolchain = manifest.Toolchain
+	scaffold.Archetype = manifest.Archetype
+	scaffold.Preset = manifest.Preset
+	scaffold.AllowPlaceholders = manifest.AllowPlaceholders
+	scaffold.SetupCommand = ""
+	scaffold.LintCommand = ""
+	scaffold.TestCommand = ""
+	scaffold.BuildCommand = ""
+
+	prepared, err := prepareScaffold(
+		root,
+		manifest.Profile,
+		manifest.Archetype,
+		manifest.Toolchain,
+		manifest.Preset,
+		manifest.AllowPlaceholders,
+		scaffold,
+	)
+	if err != nil {
+		return err
+	}
+
+	manifest.Toolchain = prepared.Toolchain
+	manifest.Archetype = prepared.Archetype
+	manifest.Preset = prepared.Preset
+
+	renderedAgents, err := RenderAgents(prepared)
+	if err != nil {
+		return err
+	}
+
+	if err := writeFile(filepath.Join(root, "AGENTS.md"), renderedAgents); err != nil {
+		return err
 	}
 
 	return syncProject(root, manifest, SyncOptions{

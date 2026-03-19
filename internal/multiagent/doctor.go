@@ -23,6 +23,43 @@ func requiredSectionTitles() []string {
 	}
 }
 
+type technicalDefaults struct {
+	Profile           string
+	Archetype         string
+	Toolchain         string
+	Preset            string
+	AllowPlaceholders *bool
+}
+
+func parseTechnicalDefaults(agents string) technicalDefaults {
+	section, err := extractSection(agents, "Defaults Tecnicos")
+	if err != nil {
+		return technicalDefaults{}
+	}
+
+	output := technicalDefaults{}
+	for _, line := range strings.Split(section, "\n") {
+		trimmed := strings.TrimSpace(line)
+
+		switch {
+		case strings.HasPrefix(trimmed, "- `Profile`: `") && strings.HasSuffix(trimmed, "`"):
+			output.Profile = strings.TrimSuffix(strings.TrimPrefix(trimmed, "- `Profile`: `"), "`")
+		case strings.HasPrefix(trimmed, "- `Archetype`: `") && strings.HasSuffix(trimmed, "`"):
+			output.Archetype = strings.TrimSuffix(strings.TrimPrefix(trimmed, "- `Archetype`: `"), "`")
+		case strings.HasPrefix(trimmed, "- `Toolchain`: `") && strings.HasSuffix(trimmed, "`"):
+			output.Toolchain = strings.TrimSuffix(strings.TrimPrefix(trimmed, "- `Toolchain`: `"), "`")
+		case strings.HasPrefix(trimmed, "- `Preset`: `") && strings.HasSuffix(trimmed, "`"):
+			output.Preset = strings.TrimSuffix(strings.TrimPrefix(trimmed, "- `Preset`: `"), "`")
+		case strings.HasPrefix(trimmed, "- `Allow Placeholders`: `") && strings.HasSuffix(trimmed, "`"):
+			value := strings.TrimSuffix(strings.TrimPrefix(trimmed, "- `Allow Placeholders`: `"), "`")
+			allowed := value == "yes"
+			output.AllowPlaceholders = &allowed
+		}
+	}
+
+	return output
+}
+
 func Doctor(options SyncOptions) (DoctorReport, error) {
 	root, err := resolveRoot(options.Path)
 	if err != nil {
@@ -83,6 +120,48 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 	report.Archetype = manifest.Archetype
 	report.Toolchain = manifest.Toolchain
 	report.Preset = manifest.Preset
+
+	defaults := parseTechnicalDefaults(agents)
+	if defaults.Profile != "" && defaults.Profile != manifest.Profile {
+		report.Issues = append(report.Issues, Issue{
+			Code:     "manifest_profile_divergence",
+			Path:     ".multiagent/manifest.json",
+			Message:  fmt.Sprintf("Manifest profile is %q but AGENTS.md declares profile %q.", manifest.Profile, defaults.Profile),
+			Severity: "error",
+		})
+	}
+	if defaults.Archetype != "" && defaults.Archetype != manifest.Archetype {
+		report.Issues = append(report.Issues, Issue{
+			Code:     "manifest_archetype_divergence",
+			Path:     ".multiagent/manifest.json",
+			Message:  fmt.Sprintf("Manifest archetype is %q but AGENTS.md declares archetype %q.", manifest.Archetype, defaults.Archetype),
+			Severity: "error",
+		})
+	}
+	if defaults.Toolchain != "" && defaults.Toolchain != manifest.Toolchain {
+		report.Issues = append(report.Issues, Issue{
+			Code:     "manifest_toolchain_divergence",
+			Path:     ".multiagent/manifest.json",
+			Message:  fmt.Sprintf("Manifest toolchain is %q but AGENTS.md declares toolchain %q.", manifest.Toolchain, defaults.Toolchain),
+			Severity: "error",
+		})
+	}
+	if defaults.Preset != "" && defaults.Preset != manifest.Preset {
+		report.Issues = append(report.Issues, Issue{
+			Code:     "manifest_preset_divergence",
+			Path:     ".multiagent/manifest.json",
+			Message:  fmt.Sprintf("Manifest preset is %q but AGENTS.md declares preset %q.", manifest.Preset, defaults.Preset),
+			Severity: "error",
+		})
+	}
+	if defaults.AllowPlaceholders != nil && *defaults.AllowPlaceholders != manifest.AllowPlaceholders {
+		report.Issues = append(report.Issues, Issue{
+			Code:     "manifest_placeholder_divergence",
+			Path:     ".multiagent/manifest.json",
+			Message:  fmt.Sprintf("Manifest allowPlaceholders is %t but AGENTS.md declares %t.", manifest.AllowPlaceholders, *defaults.AllowPlaceholders),
+			Severity: "error",
+		})
+	}
 
 	if !manifest.AllowPlaceholders {
 		if placeholders := FindPlaceholders(agents); len(placeholders) > 0 {

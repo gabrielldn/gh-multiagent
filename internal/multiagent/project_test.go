@@ -268,6 +268,26 @@ func TestUseProfilePrunesOldProfileExampleFiles(t *testing.T) {
 	if manifest.Profile != "rust" {
 		t.Fatalf("expected rust profile after switch, got %s", manifest.Profile)
 	}
+	if manifest.Toolchain != toolchainCargo {
+		t.Fatalf("expected cargo toolchain after switch, got %s", manifest.Toolchain)
+	}
+
+	agents, err := readFile(filepath.Join(root, "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("readFile returned error: %v", err)
+	}
+	if !strings.Contains(agents, "- `Profile`: `rust`") {
+		t.Fatalf("expected AGENTS defaults to declare rust profile")
+	}
+	if !strings.Contains(agents, "- `Toolchain`: `cargo`") {
+		t.Fatalf("expected AGENTS defaults to declare cargo toolchain")
+	}
+	if !strings.Contains(agents, "cargo clippy --all-targets --all-features -- -D warnings") {
+		t.Fatalf("expected rust quality gates after switching profile")
+	}
+	if strings.Contains(agents, "`uv run pytest`") {
+		t.Fatalf("did not expect python quality gates to survive a rust profile switch")
+	}
 }
 
 func TestDoctorDetectsOutOfSyncManagedFiles(t *testing.T) {
@@ -318,6 +338,61 @@ func TestDoctorDetectsOutOfSyncManagedFiles(t *testing.T) {
 	}
 	if !foundOutOfSync {
 		t.Fatalf("expected out_of_sync issue for CLAUDE.md, got %#v", report.Issues)
+	}
+}
+
+func TestDoctorDetectsManifestDefaultsDivergence(t *testing.T) {
+	root := t.TempDir()
+
+	err := InitProject(InitOptions{
+		Path:              root,
+		Profile:           "python",
+		Scaffold:          sampleScaffold(),
+		CustomizationMode: "flags",
+		Version:           testVersion,
+	})
+	if err != nil {
+		t.Fatalf("InitProject returned error: %v", err)
+	}
+
+	manifest, err := loadManifest(root)
+	if err != nil {
+		t.Fatalf("loadManifest returned error: %v", err)
+	}
+
+	manifest.Profile = "rust"
+	manifest.Toolchain = toolchainCargo
+	if err := saveManifest(root, manifest); err != nil {
+		t.Fatalf("saveManifest returned error: %v", err)
+	}
+
+	report, err := Doctor(SyncOptions{
+		Path:    root,
+		Version: testVersion,
+	})
+	if err != nil {
+		t.Fatalf("Doctor returned error: %v", err)
+	}
+	if report.Status != "error" {
+		t.Fatalf("expected doctor to detect manifest divergence")
+	}
+
+	foundProfile := false
+	foundToolchain := false
+	for _, issue := range report.Issues {
+		if issue.Code == "manifest_profile_divergence" {
+			foundProfile = true
+		}
+		if issue.Code == "manifest_toolchain_divergence" {
+			foundToolchain = true
+		}
+	}
+
+	if !foundProfile {
+		t.Fatalf("expected manifest_profile_divergence issue, got %#v", report.Issues)
+	}
+	if !foundToolchain {
+		t.Fatalf("expected manifest_toolchain_divergence issue, got %#v", report.Issues)
 	}
 }
 
