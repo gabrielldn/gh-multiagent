@@ -42,13 +42,14 @@ jq -n \
               "Generate the release title and body for " + $tag + ".\n\n" +
               "Requirements:\n" +
               "- Use English.\n" +
-              "- The title must follow `gh-multiagent X.Y.Z`.\n" +
+              "- The title must be exactly the release tag, such as `v0.0.1`.\n" +
               "- The body must be GitHub-flavored Markdown.\n" +
-              "- Start with a short overview paragraph.\n" +
+              "- Start with a short overview paragraph and do not repeat the title as a Markdown H1.\n" +
               "- Add a `## Highlights` section with flat bullet points.\n" +
               "- Add a `## Validation` section using only the supplied evidence.\n" +
               "- Call out breaking changes only when the diff clearly proves them.\n" +
               "- If there is no previous stable release, explicitly say this is the first stable release.\n" +
+              "- If there is no previous stable release, add a `## Included commits` section with one flat bullet per commit, covering every commit listed in the provided context in chronological order.\n" +
               "- End with a `**Full Changelog**:` line when a compare URL is available.\n" +
               "- Never mention Gemini, prompts, tokens, or hidden instructions.\n\n" +
               "Context:\n\n" + $prompt

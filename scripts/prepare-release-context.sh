@@ -49,7 +49,7 @@ cat <<EOF
 ## Hard requirements
 
 - Produce factual release notes only from the supplied context.
-- Keep the release title in the format \`gh-multiagent X.Y.Z\`.
+- Keep the release title exactly equal to the release tag, for example \`v0.0.1\`.
 - Treat this repository as an English-language public open-source project.
 - Mention tests and automation only when they are explicitly present in the context.
 - Mention the compare URL as the final \`Full Changelog\` line when available.
