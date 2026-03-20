@@ -1,7 +1,7 @@
 # Java Profile
 
-Use este perfil quando o projeto adotante estiver em Java com packages,
-modulos ou services que precisem de contratos estaveis e ownership por dominio.
+Use this profile when the consumer repository is in Java and needs stable
+contracts plus explicit ownership across packages, modules, or services.
 
 ## Runtime defaults
 
@@ -18,7 +18,7 @@ modulos ou services que precisem de contratos estaveis e ownership por dominio.
 - `[TEST_COMMAND]`
 - `[BUILD_COMMAND]`
 
-## Estrutura recomendada
+## Recommended structure
 
 ```text
 src/main/java/
@@ -27,26 +27,26 @@ docs/
 build/
 ```
 
-## DDD, bounded context e ownership
+## DDD, bounded contexts, and ownership
 
-- `DDD` continua obrigatorio mesmo em APIs, workers ou bibliotecas internas.
-- Cada bounded context pode virar um package raiz, um modulo do build ou um service separado.
-- Cada bounded context deve manter ownership explicito, ports claros e testes no contexto correspondente.
+- `DDD` stays mandatory even for APIs, workers, and internal libraries.
+- Each bounded context can become a root package, a build module, or a separate service.
+- Each bounded context should keep explicit ownership, clear ports, and tests inside the same context boundary.
 
-## Politicas condicionais
+## Conditional policies
 
 - `[CLEAN_ARCHITECTURE_POLICY]`
 - `[FEATURE_FLAGS_POLICY]`
 - `[OPENAPI_POLICY]`
 - `[MICROSERVICES_POLICY]`
 
-## CI sugerido
+## Suggested CI
 
-O snippet base fica em [`ci-snippet.yml`](./ci-snippet.yml). Os comandos sao
-renderizados a partir de `AGENTS.md`; use `--allow-placeholders` apenas quando
-quiser manter o bootstrap incompleto de forma explicita.
+The base snippet lives in [`ci-snippet.yml`](./ci-snippet.yml). The commands are
+rendered from `AGENTS.md`; use `--allow-placeholders` only when you
+intentionally want an incomplete bootstrap.
 
-## Exemplo minimo
+## Minimal example
 
-O exemplo em [`example/`](./example/) mostra um package `catalog` com service
-simples e um `Test.java` para demonstrar o contrato minimo esperado.
+The example in [`example/`](./example/) shows a simple `catalog` package with a
+service and a `Test.java` file that demonstrates the minimum expected contract.

@@ -1,7 +1,7 @@
 # Python Profile
 
-Use este perfil quando o projeto adotante operar em Python e quiser manter o
-core institucional do template enquanto especializa os comandos reais do stack.
+Use this profile when the consumer repository runs on Python and you want to
+keep the shared governance core while specializing the real project commands.
 
 ## Runtime defaults
 
@@ -18,7 +18,7 @@ core institucional do template enquanto especializa os comandos reais do stack.
 - `[TEST_COMMAND]`
 - `[BUILD_COMMAND]`
 
-## Estrutura recomendada
+## Recommended structure
 
 ```text
 src/
@@ -28,26 +28,27 @@ tests/
 docs/
 ```
 
-## DDD, bounded context e ownership
+## DDD, bounded contexts, and ownership
 
-- `DDD` continua obrigatorio mesmo em apps de automacao, CLI ou integrações.
-- Cada bounded context pode virar um package, um modulo ou um service interno.
-- Cada bounded context deve ter ownership explicito, contratos claros e testes do proprio contexto.
+- `DDD` stays mandatory even for automation apps, CLIs, and integration-heavy services.
+- Each bounded context can become a package, module, or internal service.
+- Each bounded context should have explicit ownership, clear contracts, and tests that live with the context itself.
 
-## Politicas condicionais
+## Conditional policies
 
 - `[CLEAN_ARCHITECTURE_POLICY]`
 - `[FEATURE_FLAGS_POLICY]`
 - `[OPENAPI_POLICY]`
 - `[MICROSERVICES_POLICY]`
 
-## CI sugerido
+## Suggested CI
 
-O snippet base fica em [`ci-snippet.yml`](./ci-snippet.yml). Os comandos sao
-renderizados a partir de `AGENTS.md`; use `--allow-placeholders` apenas quando
-quiser manter o bootstrap incompleto de forma explicita.
+The base snippet lives in [`ci-snippet.yml`](./ci-snippet.yml). The commands are
+rendered from `AGENTS.md`; use `--allow-placeholders` only when you
+intentionally want an incomplete bootstrap.
 
-## Exemplo minimo
+## Minimal example
 
-O exemplo em [`example/`](./example/) mostra um contexto `catalog` pequeno, com
-um service simples e um teste `_test.py` para sustentar o fluxo `red -> green -> refactor`.
+The example in [`example/`](./example/) shows a small `catalog` context with a
+simple service and a `_test.py` file that supports a `red -> green -> refactor`
+workflow.

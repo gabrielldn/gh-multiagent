@@ -1,3 +1,3 @@
 # Contributing
 
-Leia [CONTRIBUTION.md](./CONTRIBUTION.md).
+Read [CONTRIBUTION.md](./CONTRIBUTION.md).

@@ -1,54 +1,239 @@
 # gh-multiagent
 
-Extensao `gh` para materializar, sincronizar e validar uma camada canonicamente
-governada de multi-agent em qualquer repositorio, sem obrigar o projeto
-adotante a herdar `Node`, `pnpm` ou o harness interno do template de origem.
+`gh multiagent` is a GitHub CLI extension that helps you adopt and maintain an
+`AGENTS.md`-based multi-agent governance layer in any repository.
 
-## Comandos
+It gives you a managed way to:
 
-- `gh multiagent init`
-- `gh multiagent sync`
-- `gh multiagent doctor`
-- `gh multiagent profile list`
-- `gh multiagent profile use`
-- `gh multiagent version`
+- bootstrap a repository with a canonical `AGENTS.md`
+- keep Claude, GitHub Copilot, Cursor, and profile assets in sync
+- validate drift, stale files, manifest issues, and placeholder policy
+- switch language profiles without copying the original template toolchain
 
-## Defaults recomendados
+The extension is designed so the consumer repository does **not** need to
+inherit `Node`, `pnpm`, or the internal maintenance harness of the upstream
+template.
 
-- `gh multiagent init` nasce com `preset=strong` e `allowPlaceholders=false`.
-- `python` usa `uv`, `rust` usa `cargo`, `java` usa `maven` e `csharp` usa
-  `dotnet` como toolchains default.
-- `Clean Architecture`, `Feature Flags`, `Swagger/OpenAPI` e `microservices`
-  entram de forma condicional por `archetype`.
-- Use `--allow-placeholders` apenas quando quiser manter um bootstrap
-  explicitamente incompleto.
+## What gets created in the target repository
 
-## Fluxo local de desenvolvimento
+After `gh multiagent init`, the repository receives a small managed layer:
 
-1. Garanta um toolchain Go no ambiente.
-2. Rode `make test`.
-3. Rode `make build-local`.
-4. Rode `gh extension install . --force`.
-5. Use `gh multiagent version` para confirmar que o install local ficou ativo.
+- `AGENTS.md`: the source of truth for policy, guardrails, and canonical commands
+- derived compatibility files for Claude, GitHub Copilot, and Cursor
+- `.multiagent/manifest.json`: the ownership and drift-tracking manifest
+- `.multiagent/profile/README.md`: profile-specific guidance
+- `.multiagent/profile/ci-snippet.yml`: a CI starter snippet for the active profile
+- `.multiagent/profile/example/`: optional example files when you use `--include-example`
 
-O `gh extension install .` em desenvolvimento local espera um executavel chamado
-`gh-multiagent` na raiz do repositorio. Por isso `make build-local` gera esse
-binario antes do install.
+`AGENTS.md` is the canonical file. If it changes, run `gh multiagent sync` so
+the derived files are regenerated from that source of truth.
 
-## Fluxo de adocao
+## Install
 
-1. Entre no repositorio alvo.
-2. Rode `gh multiagent init --profile <name> --archetype <name>`.
-3. Edite `AGENTS.md` conforme o dominio real.
-4. Rode `gh multiagent sync`.
-5. Rode `gh multiagent doctor`.
+### Install from GitHub
 
-O repositório adotante recebe apenas `AGENTS.md`, arquivos derivados para
-Claude/Copilot/Cursor e a area `.multiagent/` com manifesto e assets do profile
-ativo.
+```bash
+gh extension install gabrielldn/gh-multiagent
+gh multiagent version
+```
 
-## Release
+### Local development install
 
-Releases tagged com `v*` publicam binarios precompiled usando
-`cli/gh-extension-precompile`, deixando o repositorio pronto para
-`gh extension install owner/gh-multiagent`.
+The local development flow expects a `gh-multiagent` binary in the repository
+root so `gh extension install .` can use it.
+
+```bash
+make build-local
+gh extension install . --force
+gh multiagent version
+```
+
+## Quick start
+
+### Greenfield example
+
+Use this when the repository is new or does not yet contain an `AGENTS.md`.
+
+```bash
+mkdir my-service
+cd my-service
+
+gh multiagent init --profile python --archetype api
+gh multiagent sync
+gh multiagent doctor
+```
+
+What happens next:
+
+1. `init` creates `AGENTS.md`, the manifest, and the derived compatibility files.
+2. You edit `AGENTS.md` so the domain language, guardrails, and commands are real.
+3. `sync` regenerates managed files from the updated `AGENTS.md`.
+4. `doctor` confirms the managed layer is healthy.
+
+### Retrofit example
+
+Use this when the repository already has code and you want to adopt the managed
+layer without losing the existing project layout.
+
+```bash
+cd /srv/payments
+
+gh multiagent init \
+  --profile java \
+  --archetype api \
+  --non-interactive \
+  --path .
+
+gh multiagent sync --path .
+gh multiagent doctor --path .
+```
+
+### Profile switch example
+
+Use this when the repository is already initialized and you want to replace the
+active profile-owned assets.
+
+```bash
+gh multiagent profile use rust --include-example
+gh multiagent doctor
+```
+
+This refreshes the active profile metadata in `AGENTS.md`, updates
+`.multiagent/profile/*`, and prunes stale managed profile files when needed.
+
+## Command overview
+
+| Command | Purpose |
+| --- | --- |
+| `gh multiagent init` | Bootstrap or retrofit a repository with the managed layer. |
+| `gh multiagent sync` | Regenerate managed files from `AGENTS.md`. |
+| `gh multiagent doctor` | Validate drift, manifest health, and policy completeness. |
+| `gh multiagent profile list` | Show available language profiles. |
+| `gh multiagent profile use` | Switch the active profile and refresh its assets. |
+| `gh multiagent help` | Show friendly built-in help for the tool or a command. |
+| `gh multiagent man` | Show the longer built-in manual. |
+| `gh multiagent version` | Show installed version, commit, and build date. |
+
+## Profiles and defaults
+
+### Supported profiles
+
+- `python`
+- `rust`
+- `java`
+- `csharp`
+
+### Default toolchains
+
+- `python` -> `uv`
+- `rust` -> `cargo`
+- `java` -> `maven`
+- `csharp` -> `dotnet`
+
+### Presets
+
+- `strong`: the default, more opinionated baseline
+- `minimal`: a lighter baseline when you want fewer built-in assumptions
+
+### Placeholder policy
+
+By default, `gh multiagent init` runs with:
+
+- `preset=strong`
+- `allowPlaceholders=false`
+
+That means the tool tries to keep the bootstrap concrete by default. Use
+`--allow-placeholders` only when you intentionally want an incomplete scaffold.
+
+### Archetype-driven defaults
+
+Some defaults are conditional instead of universal:
+
+- `Swagger/OpenAPI` is enabled by default only for `api`
+- `Feature Flags` are enabled by default for `api`, `webapp`, and `distributed`
+- `Clean Architecture` is enabled by default for `api`, `webapp`, `distributed`, and `library`
+- `microservices` are only a default for `distributed`; other archetypes follow a `monolith first` stance
+
+## Recommended adoption workflow
+
+Use this as the standard operating flow after installation:
+
+1. Run `gh multiagent init`.
+2. Open `AGENTS.md` and make it real for your repository.
+3. Run `gh multiagent sync`.
+4. Run `gh multiagent doctor`.
+5. Repeat that cycle whenever you update policy, commands, or the active profile.
+
+In practice:
+
+```bash
+gh multiagent init --profile python --archetype api
+# edit AGENTS.md
+gh multiagent sync
+gh multiagent doctor
+```
+
+## Troubleshooting
+
+### `refusing to overwrite unmanaged file`
+
+The extension found a file that looks user-owned rather than extension-owned.
+
+Recommended flow:
+
+1. Run `gh multiagent doctor`.
+2. Inspect the file and decide whether the extension should own it.
+3. Retry with `--force` only if you want the extension to take ownership.
+
+### Placeholder errors
+
+If `doctor` reports placeholder issues, either:
+
+- replace the placeholders with real commands or values
+- or re-run initialization with `--allow-placeholders` if an incomplete scaffold is intentional
+
+### Manifest drift
+
+If the manifest or derived files drift from `AGENTS.md`, run:
+
+```bash
+gh multiagent sync --prune
+gh multiagent doctor
+```
+
+### Profile mismatch or stale assets
+
+If profile metadata and profile-owned files disagree, switch to the intended
+profile again:
+
+```bash
+gh multiagent profile use <name>
+gh multiagent doctor
+```
+
+## Local development workflow
+
+When you are working on the extension itself:
+
+```bash
+make test
+make build-local
+gh extension install . --force
+gh multiagent version
+```
+
+## Release model
+
+Tagged releases that match `v*` publish precompiled extension binaries through
+`cli/gh-extension-precompile`, which makes remote installation work with:
+
+```bash
+gh extension install gabrielldn/gh-multiagent
+```
+
+## Where to go next
+
+- Run `gh multiagent help` for the short command guide.
+- Run `gh multiagent help init` or `gh multiagent help profile use` for focused help.
+- Run `gh multiagent man` for the full built-in manual.
+- Run `gh multiagent version` to confirm which binary is installed.

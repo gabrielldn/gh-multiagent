@@ -1,7 +1,7 @@
 # CSharp Profile
 
-Use este perfil quando o projeto adotante estiver em C# e quiser refletir os
-bounded contexts em namespaces, projetos ou solutions com ownership claro.
+Use this profile when the consumer repository is in C# and you want bounded
+contexts to map cleanly to namespaces, projects, or solutions.
 
 ## Runtime defaults
 
@@ -18,7 +18,7 @@ bounded contexts em namespaces, projetos ou solutions com ownership claro.
 - `[TEST_COMMAND]`
 - `[BUILD_COMMAND]`
 
-## Estrutura recomendada
+## Recommended structure
 
 ```text
 src/
@@ -28,26 +28,26 @@ tests/
 docs/
 ```
 
-## DDD, bounded context e ownership
+## DDD, bounded contexts, and ownership
 
-- `DDD` continua obrigatorio mesmo em APIs, workers, desktop apps ou libraries.
-- Cada bounded context pode virar um projeto, um namespace ou um subsistema com fronteiras claras.
-- Cada bounded context deve ter ownership explicito, contratos estaveis e testes do proprio contexto.
+- `DDD` stays mandatory even for APIs, workers, desktop apps, and libraries.
+- Each bounded context can become a project, a namespace, or a subsystem with clear boundaries.
+- Each bounded context should keep explicit ownership, stable contracts, and tests that belong to the same context.
 
-## Politicas condicionais
+## Conditional policies
 
 - `[CLEAN_ARCHITECTURE_POLICY]`
 - `[FEATURE_FLAGS_POLICY]`
 - `[OPENAPI_POLICY]`
 - `[MICROSERVICES_POLICY]`
 
-## CI sugerido
+## Suggested CI
 
-O snippet base fica em [`ci-snippet.yml`](./ci-snippet.yml). Os comandos sao
-renderizados a partir de `AGENTS.md`; use `--allow-placeholders` apenas quando
-quiser manter o bootstrap incompleto de forma explicita.
+The base snippet lives in [`ci-snippet.yml`](./ci-snippet.yml). The commands are
+rendered from `AGENTS.md`; use `--allow-placeholders` only when you
+intentionally want an incomplete bootstrap.
 
-## Exemplo minimo
+## Minimal example
 
-O exemplo em [`example/`](./example/) mostra um namespace `Catalog`, um service
-pequeno e um arquivo `Tests.cs` para sustentar regressao minima.
+The example in [`example/`](./example/) shows a small `Catalog` namespace, a
+simple service, and a `Tests.cs` file that keeps minimum regression coverage in place.

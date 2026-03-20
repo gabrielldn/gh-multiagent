@@ -1,16 +1,16 @@
 # Contribution Guide
 
-Contribuicoes sao muito bem-vindas.
+Contributions are very welcome.
 
-## Como contribuir
+## How to contribute
 
-- Faça um fork deste repositorio.
-- Crie sua branch no fork.
-- Envie sua contribuicao via Pull Request do fork para a `main`.
-- Rode os checks locais e atualize os arquivos derivados antes de abrir o PR.
+- Fork this repository.
+- Create your branch in your fork.
+- Open a Pull Request from your fork into `main`.
+- Run the local checks and refresh any generated or managed files before opening the PR.
 
-## Branching e manutencao
+## Branching and maintenance
 
-- A `main` e protegida e nao deve receber pushes diretos.
-- Mudancas de manutencao deste projeto devem acontecer em branches `release/*`.
-- Releases oficiais devem ser cortadas a partir de commits que ja estejam em `main`.
+- `main` is protected and should not receive direct pushes.
+- Maintainer changes for this project should happen in `release/*` branches.
+- Official releases must be cut from commits that are already present on `main`.

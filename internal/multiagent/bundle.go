@@ -30,19 +30,19 @@ func AvailableProfiles() []ProfileInfo {
 	return []ProfileInfo{
 		{
 			Name:        "python",
-			Description: "Python com bounded contexts em packages, modulos ou services internos.",
+			Description: "Python projects with bounded contexts expressed as packages, modules, or internal services.",
 		},
 		{
 			Name:        "rust",
-			Description: "Rust com crates, libs ou binarios sob ownership explicito.",
+			Description: "Rust projects organized around crates, libraries, or binaries with explicit ownership.",
 		},
 		{
 			Name:        "java",
-			Description: "Java com packages, modulos ou services orientados por dominio.",
+			Description: "Java projects with domain-oriented packages, modules, or services.",
 		},
 		{
 			Name:        "csharp",
-			Description: "C# com namespaces, projetos ou solutions por bounded context.",
+			Description: "C# projects that map bounded contexts to namespaces, projects, or solutions.",
 		},
 	}
 }

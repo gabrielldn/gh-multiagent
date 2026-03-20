@@ -44,6 +44,9 @@ func (app *App) Run(args []string) int {
 	}
 
 	switch args[0] {
+	case "--help", "-h":
+		app.printRootHelp()
+		return 0
 	case "init":
 		return app.runInit(args[1:])
 	case "sync":
@@ -52,35 +55,70 @@ func (app *App) Run(args []string) int {
 		return app.runDoctor(args[1:])
 	case "profile":
 		return app.runProfile(args[1:])
+	case "help":
+		return app.runHelp(args[1:])
+	case "man":
+		return app.runMan(args[1:])
 	case "version":
-		return app.runVersion()
-	case "help", "--help", "-h":
-		app.printRootHelp()
-		return 0
+		return app.runVersion(args[1:])
 	default:
-		fmt.Fprintf(app.stderr, "unknown command: %s\n\n", args[0])
-		app.printRootHelp()
+		fmt.Fprintf(
+			app.stderr,
+			"unknown command: %s\nRun `gh multiagent help` to see available commands.\n",
+			args[0],
+		)
 		return 1
 	}
 }
 
-func (app *App) printRootHelp() {
-	fmt.Fprint(app.stdout, `gh multiagent
+func (app *App) runHelp(args []string) int {
+	topic, err := resolveDocTopic(args)
+	if err != nil {
+		fmt.Fprintln(app.stderr, err)
+		return 1
+	}
 
-Usage:
-  gh multiagent init [--path <dir>] [--profile <name>] [--archetype <name>] [--toolchain <name>] [--preset strong|minimal]
-  gh multiagent sync [--path <dir>] [--prune]
-  gh multiagent doctor [--path <dir>] [--json]
-  gh multiagent profile list
-  gh multiagent profile use <name> [--path <dir>] [--include-example]
-  gh multiagent version
+	if topic == "" {
+		app.printRootHelp()
+		return 0
+	}
 
-The extension keeps AGENTS.md as the canonical policy file and manages the
-derived compatibility layer for Claude, Copilot and Cursor.
-`)
+	if err := app.printTopicHelp(app.stdout, topic); err != nil {
+		fmt.Fprintln(app.stderr, err)
+		return 1
+	}
+
+	return 0
 }
 
-func (app *App) runVersion() int {
+func (app *App) runMan(args []string) int {
+	topic, err := resolveDocTopic(args)
+	if err != nil {
+		fmt.Fprintln(app.stderr, err)
+		return 1
+	}
+
+	if err := app.printManual(app.stdout, topic); err != nil {
+		fmt.Fprintln(app.stderr, err)
+		return 1
+	}
+
+	return 0
+}
+
+func (app *App) runVersion(args []string) int {
+	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
+		if err := app.printTopicHelp(app.stdout, "version"); err != nil {
+			fmt.Fprintln(app.stderr, err)
+			return 1
+		}
+		return 0
+	}
+	if len(args) > 0 {
+		fmt.Fprintf(app.stderr, "unexpected arguments for version: %s\n", strings.Join(args, " "))
+		return 1
+	}
+
 	fmt.Fprintf(
 		app.stdout,
 		"gh-multiagent %s (commit %s, built %s)\n",
@@ -93,12 +131,34 @@ func (app *App) runVersion() int {
 
 func (app *App) runProfile(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(app.stderr, "missing profile subcommand")
-		return 1
+		if err := app.printTopicHelp(app.stdout, "profile"); err != nil {
+			fmt.Fprintln(app.stderr, err)
+			return 1
+		}
+		return 0
+	}
+
+	if args[0] == "--help" || args[0] == "-h" {
+		if err := app.printTopicHelp(app.stdout, "profile"); err != nil {
+			fmt.Fprintln(app.stderr, err)
+			return 1
+		}
+		return 0
+	}
+
+	if args[0] == "help" {
+		return app.runHelp(append([]string{"profile"}, args[1:]...))
 	}
 
 	switch args[0] {
 	case "list":
+		if len(args) > 1 && (args[1] == "--help" || args[1] == "-h") {
+			if err := app.printTopicHelp(app.stdout, "profile list"); err != nil {
+				fmt.Fprintln(app.stderr, err)
+				return 1
+			}
+			return 0
+		}
 		for _, profile := range AvailableProfiles() {
 			fmt.Fprintf(app.stdout, "%s\t%s\n", profile.Name, profile.Description)
 		}
@@ -106,7 +166,7 @@ func (app *App) runProfile(args []string) int {
 	case "use":
 		return app.runProfileUse(args[1:])
 	default:
-		fmt.Fprintf(app.stderr, "unknown profile subcommand: %s\n", args[0])
+		fmt.Fprintf(app.stderr, "unknown profile subcommand: %s\nRun `gh multiagent help profile` for guidance.\n", args[0])
 		return 1
 	}
 }
@@ -118,26 +178,25 @@ func (app *App) runProfileUse(args []string) int {
 		args = args[1:]
 	}
 
-	fs := flag.NewFlagSet("profile use", flag.ContinueOnError)
-	fs.SetOutput(app.stderr)
+	fs := app.newFlagSet("profile use")
 
 	pathValue := fs.String("path", ".", "Path to the target repository")
 	includeExample := fs.Bool("include-example", false, "Also manage the profile example files")
 	force := fs.Bool("force", false, "Allow overwriting unmanaged compatibility files")
 
 	if err := fs.Parse(args); err != nil {
-		return 1
+		return app.handleFlagParseError("profile use", err)
 	}
 
 	if profileName == "" && fs.NArg() != 1 {
-		fmt.Fprintln(app.stderr, "usage: gh multiagent profile use <name> [--path <dir>] [--include-example]")
+		_ = app.printTopicHelp(app.stderr, "profile use")
 		return 1
 	}
 	if profileName == "" {
 		profileName = fs.Arg(0)
 	}
 	if profileName == "" {
-		fmt.Fprintln(app.stderr, "usage: gh multiagent profile use <name> [--path <dir>] [--include-example]")
+		_ = app.printTopicHelp(app.stderr, "profile use")
 		return 1
 	}
 
@@ -166,15 +225,14 @@ func (app *App) runProfileUse(args []string) int {
 }
 
 func (app *App) runSync(args []string) int {
-	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
-	fs.SetOutput(app.stderr)
+	fs := app.newFlagSet("sync")
 
 	pathValue := fs.String("path", ".", "Path to the target repository")
 	prune := fs.Bool("prune", false, "Remove stale managed files from old profiles or options")
 	force := fs.Bool("force", false, "Allow overwriting unmanaged compatibility files")
 
 	if err := fs.Parse(args); err != nil {
-		return 1
+		return app.handleFlagParseError("sync", err)
 	}
 
 	if err := SyncProject(SyncOptions{
@@ -192,14 +250,13 @@ func (app *App) runSync(args []string) int {
 }
 
 func (app *App) runDoctor(args []string) int {
-	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
-	fs.SetOutput(app.stderr)
+	fs := app.newFlagSet("doctor")
 
 	pathValue := fs.String("path", ".", "Path to the target repository")
 	asJSON := fs.Bool("json", false, "Emit machine-readable JSON")
 
 	if err := fs.Parse(args); err != nil {
-		return 1
+		return app.handleFlagParseError("doctor", err)
 	}
 
 	report, err := Doctor(SyncOptions{
@@ -222,8 +279,7 @@ func (app *App) runDoctor(args []string) int {
 }
 
 func (app *App) runInit(args []string) int {
-	fs := flag.NewFlagSet("init", flag.ContinueOnError)
-	fs.SetOutput(app.stderr)
+	fs := app.newFlagSet("init")
 
 	pathValue := fs.String("path", ".", "Path to the target repository")
 	profile := fs.String("profile", "", "Profile to materialize")
@@ -251,7 +307,7 @@ func (app *App) runInit(args []string) int {
 	fs.Var(&steps, "step", "Repeatable operational step")
 
 	if err := fs.Parse(args); err != nil {
-		return 1
+		return app.handleFlagParseError("init", err)
 	}
 
 	root, err := resolveRoot(*pathValue)
