@@ -1,7 +1,7 @@
 # Rust Profile
 
-Use este perfil quando o projeto adotante estiver organizado em crates, libs ou
-binarios Rust com ownership forte por modulo e fronteiras explicitas.
+Use this profile when the consumer repository is organized around Rust crates,
+libraries, or binaries with strong module ownership and explicit boundaries.
 
 ## Runtime defaults
 
@@ -18,7 +18,7 @@ binarios Rust com ownership forte por modulo e fronteiras explicitas.
 - `[TEST_COMMAND]`
 - `[BUILD_COMMAND]`
 
-## Estrutura recomendada
+## Recommended structure
 
 ```text
 src/
@@ -28,26 +28,26 @@ tests/
 crates/
 ```
 
-## DDD, bounded context e ownership
+## DDD, bounded contexts, and ownership
 
-- `DDD` continua obrigatorio mesmo em bibliotecas, CLIs ou services de infraestrutura.
-- Cada bounded context pode virar um crate, um modulo interno ou um subsistema publicado.
-- Cada bounded context deve ter ownership claro, traits/ports bem definidos e testes por contexto.
+- `DDD` stays mandatory even for libraries, CLIs, and infrastructure services.
+- Each bounded context can become a crate, an internal module, or a published subsystem.
+- Each bounded context should have clear ownership, explicit traits or ports, and tests that live with the context.
 
-## Politicas condicionais
+## Conditional policies
 
 - `[CLEAN_ARCHITECTURE_POLICY]`
 - `[FEATURE_FLAGS_POLICY]`
 - `[OPENAPI_POLICY]`
 - `[MICROSERVICES_POLICY]`
 
-## CI sugerido
+## Suggested CI
 
-O snippet base fica em [`ci-snippet.yml`](./ci-snippet.yml). Os comandos sao
-renderizados a partir de `AGENTS.md`; use `--allow-placeholders` apenas quando
-quiser manter o bootstrap incompleto de forma explicita.
+The base snippet lives in [`ci-snippet.yml`](./ci-snippet.yml). The commands are
+rendered from `AGENTS.md`; use `--allow-placeholders` only when you
+intentionally want an incomplete bootstrap.
 
-## Exemplo minimo
+## Minimal example
 
-O exemplo em [`example/`](./example/) mostra um modulo `catalog` pequeno, com
-uma lib e um teste `test.rs` para orientar TDD e regressao minima.
+The example in [`example/`](./example/) shows a small `catalog` module with a
+library and a `test.rs` file to keep TDD and minimum regression coverage in place.
