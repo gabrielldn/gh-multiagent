@@ -224,11 +224,20 @@ gh multiagent version
 
 ## Release model
 
-Tagged releases that match `v*` publish precompiled extension binaries through
-`cli/gh-extension-precompile`, which makes remote installation work with:
+Official releases are created with the GitHub Actions `release` workflow. The
+workflow expects a version input in `X.Y.Z`, generates a tag named `vX.Y.Z`,
+asks Gemini 2.5 Flash-Lite to draft the release notes from repository context
+plus the full diff against the previous stable release, then publishes the
+precompiled extension binaries. This keeps remote installation working with:
 
 ```bash
 gh extension install gabrielldn/gh-multiagent
+```
+
+Maintainer flow:
+
+```bash
+gh workflow run release.yml -f version=0.1.5 -f target=main
 ```
 
 ## Where to go next

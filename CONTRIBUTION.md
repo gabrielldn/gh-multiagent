@@ -12,5 +12,6 @@ Contributions are very welcome.
 ## Branching and maintenance
 
 - `main` is protected and should not receive direct pushes.
-- Maintainer changes for this project should happen in `release/*` branches.
-- Official releases must be cut from commits that are already present on `main`.
+- Official releases are cut from commits that are already present on `main`.
+- Maintainers should create releases with the GitHub Actions `release` workflow, passing the version as `X.Y.Z`. The workflow creates the tag as `vX.Y.Z`.
+- Release notes are generated from repository context, commit history, and the full diff against the previous stable release.

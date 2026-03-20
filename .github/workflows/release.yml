@@ -1,22 +1,214 @@
 name: release
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version in X.Y.Z format
+        required: true
+        type: string
+      target:
+        description: Branch, tag, or commit SHA to release
+        required: false
+        default: main
+        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.TOKEN_FOR_RELEASE_GHG }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      RELEASE_VERSION: ${{ inputs.version }}
     steps:
-      - name: Checkout
+      - name: Checkout target
         uses: actions/checkout@v4
-
-      - name: Publish precompiled extension
-        uses: cli/gh-extension-precompile@v2
         with:
-          build_script_override: scripts/build-release.sh
-          go_version_file: go.mod
+          fetch-depth: 0
+          ref: ${{ inputs.target }}
+          token: ${{ secrets.TOKEN_FOR_RELEASE_GHG }}
+
+      - name: Validate secrets
+        env:
+          RELEASE_TOKEN_SECRET: ${{ secrets.TOKEN_FOR_RELEASE_GHG }}
+          GEMINI_SECRET: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+
+          [[ -n "${RELEASE_TOKEN_SECRET}" ]] || {
+            echo "::error::Missing required secret TOKEN_FOR_RELEASE_GHG"
+            exit 1
+          }
+
+          [[ -n "${GEMINI_SECRET}" ]] || {
+            echo "::error::Missing required secret GEMINI_API_KEY"
+            exit 1
+          }
+
+      - name: Validate version and resolve release range
+        id: meta
+        run: |
+          set -euo pipefail
+
+          if ! [[ "${RELEASE_VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Version must match X.Y.Z using numeric semver components only."
+            exit 1
+          fi
+
+          release_tag="v${RELEASE_VERSION}"
+          target_sha="$(git rev-parse HEAD)"
+          previous_tag="$(
+            gh release list \
+              --exclude-drafts \
+              --exclude-pre-releases \
+              --limit 1 \
+              --json tagName \
+              --jq '.[0].tagName // ""' \
+              || true
+          )"
+
+          if git rev-parse -q --verify "refs/tags/${release_tag}" >/dev/null; then
+            echo "::error::Tag ${release_tag} already exists."
+            exit 1
+          fi
+
+          if gh release view "${release_tag}" >/dev/null 2>&1; then
+            echo "::error::GitHub release ${release_tag} already exists."
+            exit 1
+          fi
+
+          if [[ -n "${previous_tag}" ]] && ! git merge-base --is-ancestor "${previous_tag}" "${target_sha}"; then
+            echo "::error::Target ${target_sha} is not ahead of the latest stable release ${previous_tag}."
+            exit 1
+          fi
+
+          {
+            echo "release_tag=${release_tag}"
+            echo "target_sha=${target_sha}"
+            echo "previous_tag=${previous_tag}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Prepare Gemini context
+        run: |
+          set -euo pipefail
+          scripts/prepare-release-context.sh \
+            "${{ steps.meta.outputs.release_tag }}" \
+            "${{ steps.meta.outputs.previous_tag }}" \
+            "${{ steps.meta.outputs.target_sha }}" \
+            > release-context.md
+
+      - name: Generate release notes with Gemini
+        run: |
+          set -euo pipefail
+          scripts/generate-release-notes.sh \
+            "${{ steps.meta.outputs.release_tag }}" \
+            release-context.md \
+            release-notes.json \
+            gemini-response.json \
+            gemini-request.json
+
+          jq -r '.title' release-notes.json > release-title.txt
+          jq -r '.body_markdown' release-notes.json > release-body.md
+
+      - name: Build release assets
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          scripts/build-release.sh "${{ steps.meta.outputs.release_tag }}"
+
+      - name: Create tag and publish release
+        id: publish
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          TARGET_SHA: ${{ steps.meta.outputs.target_sha }}
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          release_title="$(cat release-title.txt)"
+          pushed_tag="false"
+
+          cleanup_on_error() {
+            if [[ "${pushed_tag}" == "true" ]] && ! gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+              echo "release creation failed after pushing ${RELEASE_TAG}; deleting remote tag to keep the repository clean"
+              git push --delete origin "refs/tags/${RELEASE_TAG}" || true
+            fi
+          }
+          trap cleanup_on_error EXIT
+
+          git tag -a "${RELEASE_TAG}" "${TARGET_SHA}" -m "Release ${RELEASE_TAG}"
+          git push origin "refs/tags/${RELEASE_TAG}"
+          pushed_tag="true"
+
+          gh release create "${RELEASE_TAG}" dist/* \
+            --title "${release_title}" \
+            --notes-file release-body.md \
+            --verify-tag \
+            --latest \
+            --target "${TARGET_SHA}"
+
+          release_url="$(gh release view "${RELEASE_TAG}" --json url --jq '.url')"
+
+          {
+            echo "release_url=${release_url}"
+            echo "release_title=${release_title}"
+          } >> "${GITHUB_OUTPUT}"
+
+          trap - EXIT
+
+      - name: Upload release generation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.meta.outputs.release_tag }}-artifacts
+          path: |
+            release-context.md
+            gemini-request.json
+            gemini-response.json
+            release-notes.json
+            release-body.md
+            release-title.txt
+
+      - name: Publish job summary
+        if: always()
+        env:
+          PREVIOUS_STABLE: ${{ steps.meta.outputs.previous_tag }}
+          RELEASE_URL: ${{ steps.publish.outputs.release_url }}
+        run: |
+          set -euo pipefail
+
+          prompt_tokens="$(jq -r '.usageMetadata.promptTokenCount // 0' gemini-response.json 2>/dev/null || echo 0)"
+          candidate_tokens="$(jq -r '.usageMetadata.candidatesTokenCount // 0' gemini-response.json 2>/dev/null || echo 0)"
+          total_tokens="$(jq -r '.usageMetadata.totalTokenCount // 0' gemini-response.json 2>/dev/null || echo 0)"
+          model_version="$(jq -r '.modelVersion // "gemini-2.5-flash-lite"' gemini-response.json 2>/dev/null || echo "gemini-2.5-flash-lite")"
+          previous_display="${PREVIOUS_STABLE:-none}"
+
+          {
+            echo "## Release summary"
+            echo ""
+            echo "- Version: \`${{ steps.meta.outputs.release_tag }}\`"
+            echo "- Target: \`${{ steps.meta.outputs.target_sha }}\`"
+            echo "- Previous stable release: \`${previous_display}\`"
+            echo "- Gemini model: \`${model_version}\`"
+            echo "- Prompt tokens: \`${prompt_tokens}\`"
+            echo "- Candidate tokens: \`${candidate_tokens}\`"
+            echo "- Total tokens: \`${total_tokens}\`"
+            if [[ -n "${RELEASE_URL}" ]]; then
+              echo "- Release URL: ${RELEASE_URL}"
+            fi
+            echo ""
+            if [[ -f release-title.txt ]]; then
+              echo "## Generated title"
+              echo ""
+              cat release-title.txt
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
