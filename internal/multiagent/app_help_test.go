@@ -55,7 +55,7 @@ func TestCommandHelpTopics(t *testing.T) {
 			contains: []string{
 				"gh multiagent init",
 				"Bootstrap or retrofit a repository",
-				"gh multiagent init --profile python --archetype api",
+				"gh multiagent init --profile typescript --archetype webapp --toolchain yarn",
 			},
 		},
 		{
@@ -65,6 +65,7 @@ func TestCommandHelpTopics(t *testing.T) {
 				"gh multiagent init",
 				"Flags:",
 				"--profile <name>",
+				"`typescript`",
 			},
 		},
 		{
@@ -90,6 +91,7 @@ func TestCommandHelpTopics(t *testing.T) {
 				"gh multiagent profile use",
 				"Switch the active profile",
 				"--include-example",
+				"typescript",
 			},
 		},
 		{
@@ -184,6 +186,7 @@ func TestProfileListUsesEnglishDescriptions(t *testing.T) {
 		"Rust projects organized around crates",
 		"Java projects with domain-oriented packages",
 		"C# projects that map bounded contexts",
+		"TypeScript-first repositories",
 	} {
 		if !strings.Contains(stdout, expected) {
 			t.Fatalf("expected profile list output to contain %q\nOutput:\n%s", expected, stdout)

@@ -17,19 +17,19 @@ var testVersion = VersionInfo{
 func sampleScaffold() Scaffold {
 	return Scaffold{
 		ProjectName:    "TrailOps",
-		ProductSummary: "um produto para operar trilhas, checkpoints e catalogos com governanca explicita",
+		ProductSummary: "a product for operating trails, checkpoints, and catalogs with explicit governance",
 		ProductGuardrails: []string{
-			"Preserve integridade dos catalogos publicados.",
-			"Evite vazamento de credenciais e dados sensiveis.",
-			"Entregue mudancas pequenas e reversiveis.",
-			"Mantenha docs, testes e runbooks alinhados.",
+			"Preserve the integrity of published catalogs.",
+			"Avoid leaking credentials and sensitive data.",
+			"Deliver small and reversible changes.",
+			"Keep docs, tests, and runbooks aligned.",
 		},
 		SetupCommand: "make setup",
 		LintCommand:  "make lint",
 		TestCommand:  "make test",
 		BuildCommand: "make build",
 		LanguageMap: []LanguageMapEntry{
-			{Local: "trilha", Canonical: "trail"},
+			{Local: "trailhead", Canonical: "trail"},
 			{Local: "checkpoint", Canonical: "checkpoint"},
 		},
 		BoundedContexts: []BoundedContext{
@@ -37,10 +37,10 @@ func sampleScaffold() Scaffold {
 			{Name: "Issuance", Description: "ownership, regras e interfaces da emissao de jornadas."},
 		},
 		OperationalSteps: []string{
-			"Alinhe o bounded context dono antes de codar.",
-			"Comece pelos testes do comportamento alterado.",
-			"Implemente respeitando DDD, TDD e ownership.",
-			"Rode os quality gates canonicos e gh multiagent doctor.",
+			"Align the owning bounded context before coding.",
+			"Start with tests for the changed behavior.",
+			"Implement while respecting DDD, TDD, and ownership.",
+			"Run the canonical quality gates and gh multiagent doctor.",
 		},
 	}
 }
@@ -56,7 +56,7 @@ func TestInitProjectAppliesStrongDefaultsForAPIBootstrap(t *testing.T) {
 		CustomizationMode: "flags",
 		Scaffold: Scaffold{
 			ProjectName:    "Atlas API",
-			ProductSummary: "uma API para publicar catalogos com governanca explicita",
+			ProductSummary: "an API for publishing catalogs with explicit governance",
 		},
 		Version: testVersion,
 	})
@@ -74,10 +74,10 @@ func TestInitProjectAppliesStrongDefaultsForAPIBootstrap(t *testing.T) {
 		"`Clean Code`",
 		"`DRY`",
 		"`YAGNI`",
-		"`Feature Flags` entram por default",
-		"`Swagger/OpenAPI` e `documentacao viva` entram por default",
-		"`Clean Architecture` entra por default",
-		"`Code Review` e obrigatorio",
+		"`Feature Flags` are part of the default guidance",
+		"`Swagger/OpenAPI` and `living documentation` are part of the default guidance",
+		"`Clean Architecture` is part of the default guidance",
+		"`Code Review` is mandatory",
 		"uv sync",
 		"uv run ruff check .",
 	} {
@@ -106,6 +106,64 @@ func TestInitProjectAppliesStrongDefaultsForAPIBootstrap(t *testing.T) {
 	}
 	if manifest.AllowPlaceholders {
 		t.Fatalf("expected allowPlaceholders to default to false")
+	}
+}
+
+func TestInitProjectDetectsTypeScriptBackstageDefaults(t *testing.T) {
+	root := t.TempDir()
+
+	if err := writeFile(filepath.Join(root, "backstage.json"), "{\n  \"version\": \"1.0.0\"\n}\n"); err != nil {
+		t.Fatalf("writeFile returned error: %v", err)
+	}
+	if err := writeFile(filepath.Join(root, "package.json"), "{\n  \"name\": \"backstage-idp\",\n  \"dependencies\": {\"@backstage/app-defaults\": \"^1.0.0\"}\n}\n"); err != nil {
+		t.Fatalf("writeFile returned error: %v", err)
+	}
+
+	err := InitProject(InitOptions{
+		Path:              root,
+		Profile:           "javascript",
+		CustomizationMode: "flags",
+		Scaffold: Scaffold{
+			ProjectName:    "Backstage IDP",
+			ProductSummary: "an internal developer platform built on Backstage",
+		},
+		Version: testVersion,
+	})
+	if err != nil {
+		t.Fatalf("InitProject returned error: %v", err)
+	}
+
+	manifest, err := loadManifest(root)
+	if err != nil {
+		t.Fatalf("loadManifest returned error: %v", err)
+	}
+	if manifest.Profile != "typescript" {
+		t.Fatalf("expected canonical typescript profile, got %s", manifest.Profile)
+	}
+	if manifest.Toolchain != toolchainYarn {
+		t.Fatalf("expected yarn toolchain for backstage repo, got %s", manifest.Toolchain)
+	}
+	if manifest.Archetype != archetypeWebapp {
+		t.Fatalf("expected webapp archetype for backstage repo, got %s", manifest.Archetype)
+	}
+
+	agents, err := readFile(filepath.Join(root, "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("readFile returned error: %v", err)
+	}
+	for _, expected := range []string{
+		"- `Profile`: `typescript`",
+		"- `Toolchain`: `yarn`",
+		"- `Archetype`: `webapp`",
+		"`Feature Flags` are part of the default guidance",
+	} {
+		if !strings.Contains(agents, expected) {
+			t.Fatalf("expected AGENTS.md to contain %q", expected)
+		}
+	}
+
+	if placeholders := FindPlaceholders(agents); len(placeholders) > 0 {
+		t.Fatalf("expected no placeholders in typescript bootstrap, got %v", placeholders)
 	}
 }
 
@@ -287,6 +345,104 @@ func TestUseProfilePrunesOldProfileExampleFiles(t *testing.T) {
 	}
 	if strings.Contains(agents, "`uv run pytest`") {
 		t.Fatalf("did not expect python quality gates to survive a rust profile switch")
+	}
+}
+
+func TestUseProfileAcceptsJavaScriptAliasAndRefreshesToolchain(t *testing.T) {
+	root := t.TempDir()
+
+	if err := InitProject(InitOptions{
+		Path:              root,
+		Profile:           "python",
+		Scaffold:          sampleScaffold(),
+		CustomizationMode: "flags",
+		Version:           testVersion,
+	}); err != nil {
+		t.Fatalf("InitProject returned error: %v", err)
+	}
+
+	if err := writeFile(filepath.Join(root, "package.json"), "{\n  \"name\": \"cli-app\",\n  \"bin\": \"bin/index.js\"\n}\n"); err != nil {
+		t.Fatalf("writeFile returned error: %v", err)
+	}
+
+	if err := UseProfile(ProfileUseOptions{
+		Path:    root,
+		Profile: "js",
+		Prune:   true,
+		Version: testVersion,
+	}); err != nil {
+		t.Fatalf("UseProfile returned error: %v", err)
+	}
+
+	manifest, err := loadManifest(root)
+	if err != nil {
+		t.Fatalf("loadManifest returned error: %v", err)
+	}
+	if manifest.Profile != "typescript" {
+		t.Fatalf("expected canonical typescript profile, got %s", manifest.Profile)
+	}
+	if manifest.Toolchain != toolchainNPM {
+		t.Fatalf("expected npm toolchain after alias switch, got %s", manifest.Toolchain)
+	}
+
+	agents, err := readFile(filepath.Join(root, "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("readFile returned error: %v", err)
+	}
+	if !strings.Contains(agents, "- `Profile`: `typescript`") {
+		t.Fatalf("expected AGENTS defaults to declare typescript profile")
+	}
+	if !strings.Contains(agents, "npm run lint") {
+		t.Fatalf("expected node quality gates after switching profile")
+	}
+}
+
+func TestUseProfilePreservesDetectedNodeToolchainForSameProfile(t *testing.T) {
+	root := t.TempDir()
+	includeExample := true
+
+	if err := writeFile(filepath.Join(root, "backstage.json"), "{\n  \"version\": \"1.0.0\"\n}\n"); err != nil {
+		t.Fatalf("writeFile returned error: %v", err)
+	}
+	if err := writeFile(filepath.Join(root, "package.json"), "{\n  \"name\": \"backstage-idp\",\n  \"dependencies\": {\"@backstage/app-defaults\": \"^1.0.0\"}\n}\n"); err != nil {
+		t.Fatalf("writeFile returned error: %v", err)
+	}
+
+	if err := InitProject(InitOptions{
+		Path:              root,
+		Profile:           "typescript",
+		CustomizationMode: "flags",
+		Scaffold: Scaffold{
+			ProjectName:    "Backstage IDP",
+			ProductSummary: "an internal developer platform built on Backstage",
+		},
+		Version: testVersion,
+	}); err != nil {
+		t.Fatalf("InitProject returned error: %v", err)
+	}
+
+	if err := UseProfile(ProfileUseOptions{
+		Path:           root,
+		Profile:        "typescript",
+		IncludeExample: &includeExample,
+		Prune:          true,
+		Version:        testVersion,
+	}); err != nil {
+		t.Fatalf("UseProfile returned error: %v", err)
+	}
+
+	manifest, err := loadManifest(root)
+	if err != nil {
+		t.Fatalf("loadManifest returned error: %v", err)
+	}
+	if manifest.Toolchain != toolchainYarn {
+		t.Fatalf("expected yarn toolchain to be preserved, got %s", manifest.Toolchain)
+	}
+	if !manifest.IncludeExample {
+		t.Fatalf("expected includeExample to be enabled")
+	}
+	if !fileExists(filepath.Join(root, ".multiagent/profile/example/package.json")) {
+		t.Fatalf("expected example files to be materialized")
 	}
 }
 
@@ -473,7 +629,7 @@ func TestAllowPlaceholdersOptInKeepsDoctorGreen(t *testing.T) {
 		CustomizationMode: "flags",
 		Scaffold: Scaffold{
 			ProjectName:    "Placeholder Ready",
-			ProductSummary: "um projeto que optou conscientemente por placeholders",
+			ProductSummary: "a project that intentionally opted into placeholders",
 		},
 		Version: testVersion,
 	})

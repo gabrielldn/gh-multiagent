@@ -2,12 +2,12 @@
 
 ## Visao Geral
 
-`{{.ProjectName}}` e {{.ProductSummary}}.
+`{{.ProjectName}}` is {{.ProductSummary}}.
 
-Este repositorio usa uma camada reutilizavel de governanca multi-agent para
-operar com agentes de I.A. sob guardrails explicitos em stacks variadas.
-`AGENTS.md` e a politica canonica do workspace; arquivos derivados para Claude,
-GitHub Copilot e Cursor devem ser regenerados com `gh multiagent sync`.
+This repository uses a reusable multi-agent governance layer so AI agents can
+operate under explicit guardrails across different stacks.
+`AGENTS.md` is the canonical workspace policy; derived files for Claude,
+GitHub Copilot, and Cursor must be regenerated with `gh multiagent sync`.
 
 ## Guardrails
 
@@ -17,27 +17,27 @@ GitHub Copilot e Cursor devem ser regenerados com `gh multiagent sync`.
 
 ## Guardrails de Implementacao
 
-Esta secao define a politica oficial do repositorio para implementacoes feitas
-por agentes e para qualquer alteracao aceita no workspace. Regras de produto
-continuam em `## Guardrails`; regras de engenharia e aceite ficam aqui.
+This section defines the official repository policy for agent-driven
+implementation and for any change accepted into the workspace. Product rules
+stay in `## Guardrails`; engineering and acceptance rules live here.
 
-- Toda alteracao, ajuste, feature nova ou correcao de bug deve obedecer a
-  estrutura `DDD` vigente, os bounded contexts definidos neste repositorio, o
-  ownership do contexto dono e as melhores praticas organizacionais do produto.
-- `SOLID`, `Clean Code`, `DRY` e `YAGNI` sao defaults de engenharia. Nao aceite
-  solucao que misture responsabilidades, duplique comportamento relevante,
-  antecipe complexidade sem necessidade ou aumente acoplamento entre contextos.
-- `Design Patterns` devem ser adotados em conjunto com `DDD`, mas somente
-  quando reduzirem acoplamento, duplicacao ou risco operacional. Nao aceitar
-  solucao ad hoc que atravesse fronteiras de dominio sem justificativa ou
-  introduza padroes por modismo.
-- Toda alteracao deve seguir `TDD` como fluxo padrao: escrever o teste primeiro,
-  executar o ciclo `red -> green -> refactor` e so entao consolidar a
-  implementacao.
-- `DDD` continua obrigatorio mesmo em projetos que nao sao business apps
-  classicos. Quando o dominio nao for institucional ou transacional, trate
-  bounded contexts como modulos, componentes ou subsistemas com ownership
-  explicito.
+- Every change, tweak, new feature, or bug fix must respect the active `DDD`
+  structure, the bounded contexts defined in this repository, the ownership of
+  the responsible context, and the product organization's engineering practices.
+- `SOLID`, `Clean Code`, `DRY`, and `YAGNI` are the default engineering
+  baseline. Do not accept solutions that mix responsibilities, duplicate
+  meaningful behavior, add complexity prematurely, or increase coupling across
+  contexts.
+- `Design Patterns` should be used together with `DDD`, but only when they
+  reduce coupling, duplication, or operational risk. Do not accept ad hoc
+  solutions that cross domain boundaries without justification or add patterns
+  for fashion alone.
+- Every change must follow `TDD` as the default workflow: write the test first,
+  run the `red -> green -> refactor` cycle, and only then consolidate the
+  implementation.
+- `DDD` remains mandatory even in projects that are not classic business apps.
+  When the domain is not institutional or transactional, treat bounded contexts
+  as modules, components, or subsystems with explicit ownership.
 - {{ .ReviewPolicy }}
 - {{ .TestingPolicy }}
 - {{ .SecurityPolicy }}
@@ -45,12 +45,13 @@ continuam em `## Guardrails`; regras de engenharia e aceite ficam aqui.
 - {{ .FeatureFlagsPolicy }}
 - {{ .OpenAPIPolicy }}
 - {{ .MicroservicesPolicy }}
-- O criterio minimo de aceite exige `{{ .TestCommand }}` completo verde no
-  projeto adotante. Uma mudanca nao pode ser aceita se falhar nos testes novos,
-  nos testes existentes ou em qualquer regressao descoberta pela suite completa.
-- Nao aceitar mudanca sem teste primeiro, mudanca que viole `DDD` do contexto
-  dono, mudanca que introduza estrutura sem `Design Patterns` coerentes ou
-  mudanca que quebre qualquer `TDD` existente no workspace.
+- The minimum acceptance bar requires a fully green `{{ .TestCommand }}` run in
+  the adopting project. A change cannot be accepted if it fails new tests,
+  existing tests, or any regression discovered by the full suite.
+- Do not accept a change without tests first, a change that violates the
+  owning context's `DDD`, a change that introduces structure without coherent
+  `Design Patterns`, or a change that breaks any existing `TDD` discipline in
+  the workspace.
 
 ## Quality Gates
 
@@ -58,9 +59,9 @@ continuam em `## Guardrails`; regras de engenharia e aceite ficam aqui.
 - `{{ .LintCommand }}`
 - `{{ .TestCommand }}`
 - `{{ .BuildCommand }}`
-- Use estes comandos como contrato canonico do projeto adotante.
-- Rode `gh multiagent doctor` sempre que a camada institucional ou os arquivos
-  derivados forem alterados.
+- Use these commands as the canonical contract of the adopting project.
+- Run `gh multiagent doctor` whenever the governance layer or derived files are
+  changed.
 
 ## Linguagem Ubiqua
 
@@ -82,25 +83,25 @@ continuam em `## Guardrails`; regras de engenharia e aceite ficam aqui.
 
 ## Mapa do Repositorio
 
-- `AGENTS.md`: politica canonica do workspace.
-- `.multiagent/manifest.json`: manifesto de ownership, bundle, profile e
-  arquivos gerenciados.
-- `.multiagent/profile/*`: profile ativo, snippet de CI e exemplo opcional.
-- `.github/`, `.cursor/` e `.claude/`: arquivos derivados para as ferramentas
-  suportadas.
+- `AGENTS.md`: canonical workspace policy.
+- `.multiagent/manifest.json`: ownership, bundle, profile, and managed-files
+  manifest.
+- `.multiagent/profile/*`: active profile, CI snippet, and optional example.
+- `.github/`, `.cursor/`, and `.claude/`: derived files for the supported
+  tools.
 
 ## Compatibilidade Multi-Agent
 
-- `Codex` usa `AGENTS.md` diretamente como contexto persistente.
-- `Claude` recebe a mesma politica por `CLAUDE.md` e `.claude/settings.json`.
-- `GitHub Copilot` e o ecossistema GitHub recebem a mesma politica por
-  `.github/copilot-instructions.md` e `.github/instructions/*.instructions.md`.
-- `Cursor` recebe a mesma politica por `.cursor/rules/*.mdc`.
-- Depois de editar `AGENTS.md`, o fluxo preferencial passa a ser
-  `gh multiagent sync`.
-- Valide drift, placeholders pendentes e divergencias com
+- `Codex` uses `AGENTS.md` directly as persistent context.
+- `Claude` receives the same policy through `CLAUDE.md` and
+  `.claude/settings.json`.
+- `GitHub Copilot` and the GitHub ecosystem receive the same policy through
+  `.github/copilot-instructions.md` and `.github/instructions/*.instructions.md`.
+- `Cursor` receives the same policy through `.cursor/rules/*.mdc`.
+- After editing `AGENTS.md`, the preferred workflow is `gh multiagent sync`.
+- Validate drift, pending placeholders, and divergences with
   `gh multiagent doctor`.
-- Em qualquer divergencia entre arquivos por ferramenta, `AGENTS.md` vence.
+- Whenever tool-specific files diverge, `AGENTS.md` wins.
 
 ## Defaults Tecnicos
 
@@ -109,11 +110,12 @@ continuam em `## Guardrails`; regras de engenharia e aceite ficam aqui.
 - `Toolchain`: `{{ .Toolchain }}`
 - `Preset`: `{{ .Preset }}`
 - `Allow Placeholders`: `{{ if .AllowPlaceholders }}yes{{ else }}no{{ end }}`
-- A extensao `gh multiagent` entrega o core institucional e os perfis sem impor
-  `Node`, `pnpm` ou o harness interno do template como runtime do produto.
-- Perfis da primeira onda: `python`, `rust`, `java` e `csharp`.
-- O baseline default privilegia `monolith first`, `TDD`, `Code Review`,
-  `shift-left security`, `DDD` e comandos canonicos concretos por toolchain.
+- The `gh multiagent` extension delivers the shared governance core and
+  profiles without forcing `Node`, `pnpm`, or the template's internal
+  maintenance harness into the product runtime.
+- First-wave profiles: `python`, `rust`, `java`, `csharp`, and `typescript`.
+- The default baseline favors `monolith first`, `TDD`, `Code Review`,
+  `shift-left security`, `DDD`, and concrete canonical commands per toolchain.
 
 ## Documentacao de Apoio
 

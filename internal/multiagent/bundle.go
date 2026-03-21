@@ -26,6 +26,20 @@ var (
 	bundleHash     string
 )
 
+var profileAliases = map[string]string{
+	"csharp":     "csharp",
+	"cs":         "csharp",
+	"java":       "java",
+	"js":         "typescript",
+	"javascript": "typescript",
+	"py":         "python",
+	"python":     "python",
+	"rs":         "rust",
+	"rust":       "rust",
+	"ts":         "typescript",
+	"typescript": "typescript",
+}
+
 func AvailableProfiles() []ProfileInfo {
 	return []ProfileInfo{
 		{
@@ -44,10 +58,24 @@ func AvailableProfiles() []ProfileInfo {
 			Name:        "csharp",
 			Description: "C# projects that map bounded contexts to namespaces, projects, or solutions.",
 		},
+		{
+			Name:        "typescript",
+			Description: "TypeScript-first repositories, including plain JavaScript, Node services, web apps, CLIs, libraries, and monorepos such as Backstage.",
+		},
 	}
 }
 
+func normalizeProfile(value string) string {
+	normalized := strings.TrimSpace(strings.ToLower(value))
+	if alias, ok := profileAliases[normalized]; ok {
+		return alias
+	}
+
+	return normalized
+}
+
 func IsSupportedProfile(name string) bool {
+	name = normalizeProfile(name)
 	for _, profile := range AvailableProfiles() {
 		if profile.Name == name {
 			return true
