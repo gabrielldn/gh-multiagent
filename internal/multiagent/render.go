@@ -19,6 +19,7 @@ var (
 func normalizeScaffold(input Scaffold) Scaffold {
 	output := input
 
+	output.Profile = normalizeProfile(output.Profile)
 	output.Preset = normalizePreset(output.Preset)
 	output.Archetype = normalizeArchetype(output.Archetype)
 	output.Toolchain = normalizeToolchain(output.Profile, output.Toolchain)
@@ -163,9 +164,10 @@ func RenderDerivedFiles(agents string) (map[string]string, error) {
 	renderClaudeMd := withMarker(marker, fmt.Sprintf(`
 # CLAUDE
 
-Este arquivo e derivado de [AGENTS.md](./AGENTS.md). Em caso de conflito, AGENTS.md vence. Nao edite manualmente; use gh multiagent sync.
+This file is derived from [AGENTS.md](./AGENTS.md). If there is a conflict,
+AGENTS.md wins. Do not edit it manually; use gh multiagent sync.
 
-## Politica Canonica
+## Canonical Policy
 
 %s
 
@@ -173,19 +175,23 @@ Este arquivo e derivado de [AGENTS.md](./AGENTS.md). Em caso de conflito, AGENTS
 
 %s
 
-## Compatibilidade
+## Compatibility
 
-- Use [AGENTS.md](./AGENTS.md) como fonte de verdade para regras, limites, DDD, Design Patterns e TDD.
-- Preserve a linguagem ubiqua e os bounded contexts definidos no arquivo canonico.
-- Valide drift com gh multiagent doctor antes de aceitar mudancas na camada institucional.
+- Use [AGENTS.md](./AGENTS.md) as the source of truth for rules, limits, DDD,
+  Design Patterns, and TDD.
+- Preserve the ubiquitous language and bounded contexts defined in the
+  canonical file.
+- Validate drift with gh multiagent doctor before accepting governance-layer
+  changes.
 `, implementationGuardrails, qualityGates))
 
 	renderCopilotInstructions := withMarker(marker, fmt.Sprintf(`
 # GitHub Copilot Repository Instructions
 
-Leia [AGENTS.md](../AGENTS.md) antes de qualquer alteracao. Este arquivo e derivado da politica canonica; em caso de conflito, AGENTS.md vence.
+Read [AGENTS.md](../AGENTS.md) before making changes. This file is derived from
+the canonical policy; if there is a conflict, AGENTS.md wins.
 
-## Politica Canonica
+## Canonical Policy
 
 %s
 
@@ -193,11 +199,11 @@ Leia [AGENTS.md](../AGENTS.md) antes de qualquer alteracao. Este arquivo e deriv
 
 %s
 
-## Lembretes Rapidos
+## Quick Reminders
 
-- Preserve DDD, Design Patterns e TDD como criterios de aceite.
-- Respeite os bounded contexts e a linguagem ubiqua definidos em AGENTS.md.
-- Sempre regenere a camada derivada com gh multiagent sync quando AGENTS.md mudar.
+- Preserve DDD, Design Patterns, and TDD as acceptance criteria.
+- Respect the bounded contexts and ubiquitous language defined in AGENTS.md.
+- Always regenerate the derived layer with gh multiagent sync when AGENTS.md changes.
 `, implementationGuardrails, qualityGates))
 
 	renderGithubCodeInstructions := withFrontmatter(`
@@ -207,7 +213,8 @@ applyTo: "**/*.{go,js,jsx,ts,tsx,py,rs,java,kt,kts,scala,cs,sql,sh,yml,yaml,json
 `, marker, fmt.Sprintf(`
 # Code Instructions
 
-Este arquivo deriva de [AGENTS.md](../../AGENTS.md). Em caso de conflito, AGENTS.md vence.
+This file is derived from [AGENTS.md](../../AGENTS.md). If there is a conflict,
+AGENTS.md wins.
 
 %s
 
@@ -231,12 +238,17 @@ applyTo: "**/*.md"
 `, marker, `
 # Documentation Instructions
 
-Este arquivo deriva de [AGENTS.md](../../AGENTS.md). Em caso de conflito, AGENTS.md vence.
+This file is derived from [AGENTS.md](../../AGENTS.md). If there is a conflict,
+AGENTS.md wins.
 
-- Documentacao deve refletir a mesma politica de DDD, Design Patterns e TDD definida em AGENTS.md.
-- Descreva comandos, ownership e contratos usando a mesma linguagem ubiqua dos bounded contexts canonicos.
-- Quando a documentacao da camada institucional mudar, regenere os arquivos derivados com gh multiagent sync.
-- Valide placeholders pendentes, drift e inconsistencias com gh multiagent doctor.
+- Documentation must reflect the same DDD, Design Patterns, and TDD policy
+  defined in AGENTS.md.
+- Describe commands, ownership, and contracts using the same ubiquitous
+  language as the canonical bounded contexts.
+- When governance-layer documentation changes, regenerate the derived files
+  with gh multiagent sync.
+- Validate pending placeholders, drift, and inconsistencies with
+  gh multiagent doctor.
 `)
 
 	renderCursorCorePolicy := withFrontmatter(`
@@ -247,7 +259,8 @@ alwaysApply: true
 `, marker, fmt.Sprintf(`
 # Cursor Core Policy
 
-Leia [AGENTS.md](../../AGENTS.md) antes de qualquer alteracao. Em caso de conflito, AGENTS.md vence.
+Read [AGENTS.md](../../AGENTS.md) before making changes. If there is a
+conflict, AGENTS.md wins.
 
 %s
 
@@ -277,7 +290,7 @@ globs:
 `, marker, fmt.Sprintf(`
 # Cursor Code Policy
 
-Este arquivo deriva de [AGENTS.md](../../AGENTS.md).
+This file is derived from [AGENTS.md](../../AGENTS.md).
 
 %s
 
@@ -299,12 +312,15 @@ globs:
 `, marker, `
 # Cursor Docs Policy
 
-Este arquivo deriva de [AGENTS.md](../../AGENTS.md).
+This file is derived from [AGENTS.md](../../AGENTS.md).
 
-- Documentacao do workspace deve permanecer alinhada a AGENTS.md.
-- Preserve DDD, Design Patterns e TDD como parte da documentacao de engenharia e aceite.
-- Registre os Quality Gates reais do projeto e mantenha a linguagem ubiqua coerente com os bounded contexts.
-- Nunca edite manualmente regras derivadas sem revalidar com gh multiagent sync e gh multiagent doctor.
+- Workspace documentation must remain aligned with AGENTS.md.
+- Preserve DDD, Design Patterns, and TDD as part of engineering and acceptance
+  documentation.
+- Record the real project Quality Gates and keep the ubiquitous language
+  aligned with the bounded contexts.
+- Never edit derived rules manually without revalidating with
+  gh multiagent sync and gh multiagent doctor.
 `)
 
 	claudeSettings, err := json.MarshalIndent(map[string]any{

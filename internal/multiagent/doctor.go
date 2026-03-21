@@ -43,7 +43,7 @@ func parseTechnicalDefaults(agents string) technicalDefaults {
 
 		switch {
 		case strings.HasPrefix(trimmed, "- `Profile`: `") && strings.HasSuffix(trimmed, "`"):
-			output.Profile = strings.TrimSuffix(strings.TrimPrefix(trimmed, "- `Profile`: `"), "`")
+			output.Profile = normalizeProfile(strings.TrimSuffix(strings.TrimPrefix(trimmed, "- `Profile`: `"), "`"))
 		case strings.HasPrefix(trimmed, "- `Archetype`: `") && strings.HasSuffix(trimmed, "`"):
 			output.Archetype = strings.TrimSuffix(strings.TrimPrefix(trimmed, "- `Archetype`: `"), "`")
 		case strings.HasPrefix(trimmed, "- `Toolchain`: `") && strings.HasSuffix(trimmed, "`"):

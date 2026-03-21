@@ -55,10 +55,10 @@ gh multiagent version
 Use this when the repository is new or does not yet contain an `AGENTS.md`.
 
 ```bash
-mkdir my-service
-cd my-service
+mkdir backstage-idp
+cd backstage-idp
 
-gh multiagent init --profile python --archetype api
+gh multiagent init --profile typescript --archetype webapp --toolchain yarn
 gh multiagent sync
 gh multiagent doctor
 ```
@@ -76,11 +76,12 @@ Use this when the repository already has code and you want to adopt the managed
 layer without losing the existing project layout.
 
 ```bash
-cd /srv/payments
+cd /srv/backstage
 
 gh multiagent init \
-  --profile java \
-  --archetype api \
+  --profile typescript \
+  --archetype webapp \
+  --toolchain yarn \
   --non-interactive \
   --path .
 
@@ -94,7 +95,7 @@ Use this when the repository is already initialized and you want to replace the
 active profile-owned assets.
 
 ```bash
-gh multiagent profile use rust --include-example
+gh multiagent profile use typescript --include-example
 gh multiagent doctor
 ```
 
@@ -122,13 +123,23 @@ This refreshes the active profile metadata in `AGENTS.md`, updates
 - `rust`
 - `java`
 - `csharp`
+- `typescript`
+
+JavaScript repositories should also use the `typescript` profile. The CLI
+accepts `js`, `javascript`, and `ts` as friendly aliases, but the manifest and
+generated files always use the canonical `typescript` profile name.
 
 ### Default toolchains
 
+- `typescript` -> `npm`
 - `python` -> `uv`
 - `rust` -> `cargo`
 - `java` -> `maven`
 - `csharp` -> `dotnet`
+
+For the `typescript` profile, `gh multiagent` can auto-detect `npm`, `pnpm`,
+`yarn`, and `bun`. The generic default is `npm`, but Backstage-style
+repositories prefer `yarn` automatically.
 
 ### Presets
 
@@ -167,7 +178,7 @@ Use this as the standard operating flow after installation:
 In practice:
 
 ```bash
-gh multiagent init --profile python --archetype api
+gh multiagent init --profile typescript --archetype api --toolchain pnpm
 # edit AGENTS.md
 gh multiagent sync
 gh multiagent doctor

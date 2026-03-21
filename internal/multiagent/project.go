@@ -100,6 +100,7 @@ func normalizeManifest(root string, manifest Manifest, agents string) (Manifest,
 	output.SchemaVersion = schemaVersion
 	output.Preset = normalizePreset(output.Preset)
 	output.AllowPlaceholders = manifest.AllowPlaceholders
+	output.Profile = normalizeProfile(output.Profile)
 
 	if !IsSupportedProfile(output.Profile) {
 		return Manifest{}, fmt.Errorf("unsupported profile: %s", output.Profile)
@@ -111,7 +112,11 @@ func normalizeManifest(root string, manifest Manifest, agents string) (Manifest,
 	output.Archetype = normalizeArchetype(output.Archetype)
 
 	if output.Toolchain == "" || output.Toolchain == toolchainAuto {
-		output.Toolchain = inferToolchain(root, output.Profile, agents)
+		inferredToolchain, inferErr := inferToolchain(root, output.Profile, agents)
+		if inferErr != nil {
+			return Manifest{}, inferErr
+		}
+		output.Toolchain = inferredToolchain
 	}
 	if output.Toolchain == "" {
 		if output.AllowPlaceholders {
@@ -208,14 +213,18 @@ func parseProductSummary(projectName string, section string) string {
 		switch {
 		case strings.HasPrefix(trimmed, backtickedPrefix):
 			return strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(trimmed, backtickedPrefix)), ".")
+		case strings.HasPrefix(trimmed, fmt.Sprintf("`%s` is ", projectName)):
+			return strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(trimmed, fmt.Sprintf("`%s` is ", projectName))), ".")
 		case strings.HasPrefix(trimmed, plainPrefix):
 			return strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(trimmed, plainPrefix)), ".")
+		case strings.HasPrefix(trimmed, projectName+" is "):
+			return strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(trimmed, projectName+" is ")), ".")
 		default:
 			return strings.TrimSuffix(trimmed, ".")
 		}
 	}
 
-	return "um produto com governanca multi-agent, guardrails de alto padrao e ownership explicito"
+	return "a product with reusable multi-agent governance, high-standard guardrails, and explicit ownership"
 }
 
 func parseBulletItems(section string) []string {
@@ -527,6 +536,7 @@ func InitProject(options InitOptions) error {
 	}
 
 	profile := options.Profile
+	profile = normalizeProfile(profile)
 	if !IsSupportedProfile(profile) {
 		return fmt.Errorf("unsupported profile: %s", profile)
 	}
@@ -548,7 +558,11 @@ func InitProject(options InitOptions) error {
 	}
 	toolchain := options.Toolchain
 	if toolchain == "" || toolchain == toolchainAuto {
-		toolchain = inferToolchain(root, profile, agentsContents)
+		inferredToolchain, inferErr := inferToolchain(root, profile, agentsContents)
+		if inferErr != nil {
+			return inferErr
+		}
+		toolchain = inferredToolchain
 		if toolchain == "" && !agentsExists {
 			toolchain = defaultToolchainForProfile(profile)
 		}
@@ -641,7 +655,8 @@ func UseProfile(options ProfileUseOptions) error {
 		return err
 	}
 
-	if !IsSupportedProfile(options.Profile) {
+	targetProfile := normalizeProfile(options.Profile)
+	if !IsSupportedProfile(targetProfile) {
 		return fmt.Errorf("unsupported profile: %s", options.Profile)
 	}
 
@@ -660,8 +675,19 @@ func UseProfile(options ProfileUseOptions) error {
 		return err
 	}
 
-	manifest.Profile = options.Profile
-	manifest.Toolchain = defaultToolchainForProfile(options.Profile)
+	if manifest.Profile == targetProfile && manifest.Toolchain != "" && manifest.Toolchain != toolchainAuto {
+		manifest.Profile = targetProfile
+	} else {
+		manifest.Profile = targetProfile
+		inferredToolchain, inferErr := inferToolchain(root, manifest.Profile, "")
+		if inferErr != nil {
+			return inferErr
+		}
+		manifest.Toolchain = inferredToolchain
+		if manifest.Toolchain == "" || manifest.Toolchain == toolchainAuto {
+			manifest.Toolchain = defaultToolchainForProfile(manifest.Profile)
+		}
+	}
 	if options.IncludeExample != nil {
 		manifest.IncludeExample = *options.IncludeExample
 	}
