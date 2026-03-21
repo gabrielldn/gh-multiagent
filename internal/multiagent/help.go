@@ -68,9 +68,9 @@ func commandHelpTopics() map[string]helpTopic {
 				"If AGENTS.md already exists, init retrofits the repository and connects it to the managed compatibility files under .multiagent/.",
 			Flags: []helpFlag{
 				{Name: "--path <dir>", Description: "Target repository. Use `.` for the current directory.", Default: "."},
-				{Name: "--profile <name>", Description: "Language profile to materialize. Supported values are `python`, `rust`, `java`, and `csharp`."},
+				{Name: "--profile <name>", Description: "Language profile to materialize. Supported values are `python`, `rust`, `java`, `csharp`, and `typescript`. Friendly aliases `js`, `javascript`, and `ts` also map to `typescript`."},
 				{Name: "--archetype <name>", Description: "Repository shape. Supported values are `api`, `worker`, `library`, `cli`, `webapp`, `distributed`, and `generic`."},
-				{Name: "--toolchain <name>", Description: "Command family used for setup, lint, test, and build. Supported values are `auto`, `uv`, `cargo`, `maven`, `dotnet`, and `custom`.", Default: "auto"},
+				{Name: "--toolchain <name>", Description: "Command family used for setup, lint, test, and build. Supported values are `auto`, `npm`, `pnpm`, `yarn`, `bun`, `uv`, `cargo`, `maven`, `dotnet`, and `custom`.", Default: "auto"},
 				{Name: "--preset <name>", Description: "Policy strength preset. Use `strong` for opinionated defaults and `minimal` for a lighter baseline.", Default: "strong"},
 				{Name: "--include-example", Description: "Also materialize the example project shipped with the chosen profile.", Default: "false"},
 				{Name: "--non-interactive", Description: "Disable the wizard and rely only on flags and auto-detection.", Default: "false"},
@@ -88,7 +88,7 @@ func commandHelpTopics() map[string]helpTopic {
 				{Name: "--step <text>", Description: "Repeatable operational workflow step."},
 			},
 			Examples: []string{
-				"gh multiagent init --profile python --archetype api",
+				"gh multiagent init --profile typescript --archetype webapp --toolchain yarn",
 				"gh multiagent init --profile java --archetype api --non-interactive --path /srv/payments",
 				"gh multiagent init --profile rust --archetype cli --include-example",
 			},
@@ -145,7 +145,7 @@ func commandHelpTopics() map[string]helpTopic {
 			Description: "Profile commands manage the language-specific layer that sits on top of the shared governance core. Use `list` to see available profiles and `use` to switch the active one.",
 			Examples: []string{
 				"gh multiagent profile list",
-				"gh multiagent profile use rust --path /srv/payments",
+				"gh multiagent profile use typescript --path /srv/backstage",
 			},
 			Notes: []string{
 				"Profiles change the profile-owned files under `.multiagent/profile/` and the language-specific defaults reflected in AGENTS.md.",
@@ -176,8 +176,8 @@ func commandHelpTopics() map[string]helpTopic {
 				{Name: "--force", Description: "Allow overwriting compatibility files that are not currently tracked as managed.", Default: "false"},
 			},
 			Examples: []string{
-				"gh multiagent profile use rust",
-				"gh multiagent profile use python --include-example --path /srv/payments",
+				"gh multiagent profile use typescript",
+				"gh multiagent profile use typescript --include-example --path /srv/backstage",
 			},
 			Notes: []string{
 				"Switching profile keeps unmanaged repository files intact.",
@@ -299,10 +299,10 @@ func renderRootHelp() string {
 	}
 
 	builder.WriteString("\nQuick examples:\n")
-	builder.WriteString("  gh multiagent init --profile python --archetype api\n")
+	builder.WriteString("  gh multiagent init --profile typescript --archetype webapp --toolchain yarn\n")
 	builder.WriteString("  gh multiagent sync --prune\n")
 	builder.WriteString("  gh multiagent doctor --json\n")
-	builder.WriteString("  gh multiagent profile use rust --include-example\n\n")
+	builder.WriteString("  gh multiagent profile use typescript --include-example\n\n")
 	builder.WriteString("AGENTS.md is the source of truth. The extension manages derived files for Claude,\n")
 	builder.WriteString("GitHub Copilot, Cursor, and the active profile based on that canonical file.\n\n")
 	builder.WriteString("Run `gh multiagent help <command>` for focused help or `gh multiagent man`\n")
@@ -361,16 +361,16 @@ func renderRootManual() string {
 	builder.WriteString("  Install\n")
 	builder.WriteString("    gh extension install gabrielldn/gh-multiagent\n\n")
 	builder.WriteString("  Greenfield bootstrap\n")
-	builder.WriteString("    gh multiagent init --profile python --archetype api\n")
+	builder.WriteString("    gh multiagent init --profile typescript --archetype api --toolchain pnpm\n")
 	builder.WriteString("    Edit AGENTS.md so the domain, guardrails, and commands are real.\n")
 	builder.WriteString("    gh multiagent sync\n")
 	builder.WriteString("    gh multiagent doctor\n\n")
 	builder.WriteString("  Retrofit an existing repository\n")
-	builder.WriteString("    gh multiagent init --profile java --archetype api --non-interactive --path /srv/payments\n")
-	builder.WriteString("    gh multiagent sync --path /srv/payments\n")
-	builder.WriteString("    gh multiagent doctor --path /srv/payments\n\n")
+	builder.WriteString("    gh multiagent init --profile typescript --archetype webapp --toolchain yarn --non-interactive --path /srv/backstage\n")
+	builder.WriteString("    gh multiagent sync --path /srv/backstage\n")
+	builder.WriteString("    gh multiagent doctor --path /srv/backstage\n\n")
 	builder.WriteString("  Switch profile later\n")
-	builder.WriteString("    gh multiagent profile use rust --include-example\n")
+	builder.WriteString("    gh multiagent profile use typescript --include-example\n")
 	builder.WriteString("    gh multiagent doctor\n\n")
 	builder.WriteString("PROFILES AND DEFAULTS\n")
 	for _, profile := range AvailableProfiles() {
@@ -379,6 +379,8 @@ func renderRootManual() string {
 	builder.WriteString("  - `strong` is the default preset and enables the more opinionated baseline.\n")
 	builder.WriteString("  - `allow-placeholders=false` is the default. Placeholder content stays only\n")
 	builder.WriteString("    when you opt into it.\n")
+	builder.WriteString("  - JavaScript repositories should use the `typescript` profile; `js`,\n")
+	builder.WriteString("    `javascript`, and `ts` are accepted as friendly aliases.\n")
 	builder.WriteString("  - `Swagger/OpenAPI`, `Feature Flags`, `Clean Architecture`, and\n")
 	builder.WriteString("    `microservices` are archetype-driven defaults, not universal defaults.\n\n")
 	builder.WriteString("TROUBLESHOOTING\n")

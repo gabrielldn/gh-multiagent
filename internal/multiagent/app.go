@@ -199,6 +199,7 @@ func (app *App) runProfileUse(args []string) int {
 		_ = app.printTopicHelp(app.stderr, "profile use")
 		return 1
 	}
+	profileName = normalizeProfile(profileName)
 
 	var includeExampleValue *bool
 	fs.Visit(func(item *flag.Flag) {
@@ -284,7 +285,7 @@ func (app *App) runInit(args []string) int {
 	pathValue := fs.String("path", ".", "Path to the target repository")
 	profile := fs.String("profile", "", "Profile to materialize")
 	archetype := fs.String("archetype", "", "Target archetype: api|worker|library|cli|webapp|distributed|generic")
-	toolchain := fs.String("toolchain", toolchainAuto, "Toolchain to render: auto|uv|cargo|maven|dotnet|custom")
+	toolchain := fs.String("toolchain", toolchainAuto, "Toolchain to render: auto|npm|pnpm|yarn|bun|uv|cargo|maven|dotnet|custom")
 	preset := fs.String("preset", defaultPreset, "Policy preset: strong|minimal")
 	force := fs.Bool("force", false, "Allow overwriting unmanaged compatibility files")
 	nonInteractive := fs.Bool("non-interactive", false, "Disable interactive prompts")
@@ -320,6 +321,7 @@ func (app *App) runInit(args []string) int {
 	needsScaffold := !fileExists(agentsPath)
 
 	selectedProfile := firstNonEmpty(*profile, inferProfile(root))
+	selectedProfile = normalizeProfile(selectedProfile)
 	selectedArchetype := firstNonEmpty(*archetype, inferArchetype(root, ""))
 	selectedToolchain := *toolchain
 	selectedPreset := normalizePreset(*preset)
@@ -373,6 +375,7 @@ func (app *App) runInit(args []string) int {
 		}
 		return 1
 	}
+	selectedProfile = normalizeProfile(selectedProfile)
 	if !IsSupportedArchetype(normalizeArchetype(selectedArchetype)) {
 		fmt.Fprintln(app.stderr, "unsupported archetype")
 		return 1
@@ -455,9 +458,10 @@ func parseBoundedContexts(values []string) []BoundedContext {
 func (app *App) collectScaffold(root string, seed Scaffold, profile string, archetype string, toolchain string, preset string, allowPlaceholders bool) (Scaffold, error) {
 	reader := bufio.NewReader(app.stdin)
 	scaffold := normalizeScaffold(seed)
+	profile = normalizeProfile(profile)
 
 	scaffold.ProjectName = app.promptRequired(reader, "Project name", firstNonEmpty(scaffold.ProjectName, filepath.Base(root)))
-	scaffold.ProductSummary = app.promptRequired(reader, "Product summary", firstNonEmpty(scaffold.ProductSummary, "um produto com governanca multi-agent, guardrails de alto padrao e ownership explicito"))
+	scaffold.ProductSummary = app.promptRequired(reader, "Product summary", firstNonEmpty(scaffold.ProductSummary, "a product with reusable multi-agent governance, high-standard guardrails, and explicit ownership"))
 
 	recommendedCommands, hasRecommended := defaultGateCommands(profile, toolchain)
 	if allowPlaceholders && !hasRecommended {
@@ -592,7 +596,7 @@ func (app *App) toolchainFromWizard(profile string, current string) string {
 	}
 	return app.promptRequired(
 		reader,
-		"Toolchain (uv|cargo|maven|dotnet|custom)",
+		"Toolchain (npm|pnpm|yarn|bun|uv|cargo|maven|dotnet|custom)",
 		fallback,
 	)
 }
