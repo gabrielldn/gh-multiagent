@@ -347,7 +347,7 @@ func renderRootManual() string {
 	builder.WriteString("gh multiagent manual\n\n")
 	builder.WriteString("OVERVIEW\n")
 	builder.WriteString("  gh multiagent helps you adopt a reusable AGENTS.md-based governance layer\n")
-	builder.WriteString("  without copying the original template toolchain into the consumer project.\n")
+	builder.WriteString("  without dragging an extra maintenance workspace into the consumer project.\n")
 	builder.WriteString("  The extension manages AGENTS.md-compatible files for Claude, GitHub Copilot,\n")
 	builder.WriteString("  Cursor, and the selected language profile.\n\n")
 	builder.WriteString("MENTAL MODEL\n")

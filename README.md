@@ -8,11 +8,24 @@ It gives you a managed way to:
 - bootstrap a repository with a canonical `AGENTS.md`
 - keep Claude, GitHub Copilot, Cursor, and profile assets in sync
 - validate drift, stale files, manifest issues, and placeholder policy
-- switch language profiles without copying the original template toolchain
+- switch language profiles without copying extra maintenance tooling
 
 The extension is designed so the consumer repository does **not** need to
-inherit `Node`, `pnpm`, or the internal maintenance harness of the upstream
-template.
+inherit a second maintenance repository, a Node workspace, or unrelated build
+tooling just to keep its governance layer healthy.
+
+## Repository ownership
+
+`gh-multiagent` is the single source of truth for:
+
+- the Go CLI runtime
+- the embedded `AGENTS.md` template
+- the bundled language profiles and examples
+- the adoption and maintainer documentation
+- the validation logic that keeps the managed layer consistent
+
+Consumer repositories should only receive the managed output produced by the
+extension, never the internal maintenance workflow of this repository.
 
 ## What gets created in the target repository
 
@@ -101,6 +114,13 @@ gh multiagent doctor
 
 This refreshes the active profile metadata in `AGENTS.md`, updates
 `.multiagent/profile/*`, and prunes stale managed profile files when needed.
+
+## Documentation
+
+- [Adoption guide](./docs/adoption.md)
+- [Bundle architecture](./docs/architecture.md)
+- [Maintainer getting started](./docs/maintainers/getting-started.md)
+- [Maintainer workflow](./docs/maintainers/workflow.md)
 
 ## Command overview
 
@@ -227,11 +247,14 @@ gh multiagent doctor
 When you are working on the extension itself:
 
 ```bash
-make test
+go test ./...
 make build-local
 gh extension install . --force
 gh multiagent version
 ```
+
+Use the maintainer docs when you need the bundle lifecycle, architecture, or
+adoption guidance instead of the end-user CLI walkthrough.
 
 ## Release model
 

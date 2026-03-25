@@ -203,7 +203,7 @@ func TestInitProjectMaterializesMinimalWorkspace(t *testing.T) {
 		t.Fatalf("python example should not be materialized by default")
 	}
 	if fileExists(filepath.Join(root, "package.json")) {
-		t.Fatalf("consumer workspace must not inherit template maintenance files")
+		t.Fatalf("consumer workspace must not inherit repository maintenance files")
 	}
 
 	manifest, err := loadManifest(root)
