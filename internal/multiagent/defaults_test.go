@@ -9,6 +9,8 @@ func TestNormalizeProfileAliases(t *testing.T) {
 		"javascript": "typescript",
 		"js":         "typescript",
 		"python":     "python",
+		"go":         "go",
+		"golang":     "go",
 	}
 
 	for input, expected := range testCases {
@@ -42,6 +44,18 @@ func TestInferProfileReturnsEmptyForAmbiguousLanguageFamilies(t *testing.T) {
 
 	if got := inferProfile(root); got != "" {
 		t.Fatalf("inferProfile returned %q, want empty string for ambiguous repository", got)
+	}
+}
+
+func TestInferProfileDetectsGoFromGoMod(t *testing.T) {
+	root := t.TempDir()
+
+	if err := writeFile(root+"/go.mod", "module github.com/example/catalog\n\ngo 1.26.0\n"); err != nil {
+		t.Fatalf("writeFile returned error: %v", err)
+	}
+
+	if got := inferProfile(root); got != "go" {
+		t.Fatalf("inferProfile returned %q, want go", got)
 	}
 }
 
@@ -80,6 +94,22 @@ func TestInferToolchainForTypeScriptPrefersBackstageYarn(t *testing.T) {
 	}
 }
 
+func TestInferToolchainForGoUsesGoMod(t *testing.T) {
+	root := t.TempDir()
+
+	if err := writeFile(root+"/go.mod", "module github.com/example/catalog\n\ngo 1.26.0\n"); err != nil {
+		t.Fatalf("writeFile returned error: %v", err)
+	}
+
+	got, err := inferToolchain(root, "go", "")
+	if err != nil {
+		t.Fatalf("inferToolchain returned error: %v", err)
+	}
+	if got != toolchainGo {
+		t.Fatalf("inferToolchain returned %q, want %q", got, toolchainGo)
+	}
+}
+
 func TestInferToolchainForTypeScriptErrorsOnConflictingLockfiles(t *testing.T) {
 	root := t.TempDir()
 
@@ -92,6 +122,46 @@ func TestInferToolchainForTypeScriptErrorsOnConflictingLockfiles(t *testing.T) {
 
 	if _, err := inferToolchain(root, "typescript", ""); err == nil {
 		t.Fatalf("expected inferToolchain to fail on conflicting lockfiles")
+	}
+}
+
+func TestInferArchetypeForGoRepositories(t *testing.T) {
+	testCases := []struct {
+		name     string
+		files    map[string]string
+		expected string
+	}{
+		{
+			name: "cli main package",
+			files: map[string]string{
+				"go.mod":  "module github.com/example/cli\n\ngo 1.26.0\n",
+				"main.go": "package main\n\nfunc main() {}\n",
+			},
+			expected: archetypeCLI,
+		},
+		{
+			name: "api http listen and serve",
+			files: map[string]string{
+				"go.mod":  "module github.com/example/api\n\ngo 1.26.0\n",
+				"main.go": "package main\n\nimport \"net/http\"\n\nfunc main() { _ = http.ListenAndServe(\":8080\", nil) }\n",
+			},
+			expected: archetypeAPI,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			root := t.TempDir()
+			for relativePath, contents := range testCase.files {
+				if err := writeFile(root+"/"+relativePath, contents); err != nil {
+					t.Fatalf("writeFile returned error: %v", err)
+				}
+			}
+
+			if got := inferArchetype(root, ""); got != testCase.expected {
+				t.Fatalf("inferArchetype returned %q, want %q", got, testCase.expected)
+			}
+		})
 	}
 }
 
@@ -148,23 +218,25 @@ func TestInferArchetypeForNodeRepositories(t *testing.T) {
 	}
 }
 
-func TestDefaultGateCommandsForNodeToolchains(t *testing.T) {
+func TestDefaultGateCommandsForSupportedToolchains(t *testing.T) {
 	testCases := []struct {
+		profile   string
 		toolchain string
 		setup     string
 		lint      string
 		test      string
 		build     string
 	}{
-		{toolchain: toolchainNPM, setup: "npm install", lint: "npm run lint", test: "npm test", build: "npm run build"},
-		{toolchain: toolchainPNPM, setup: "pnpm install", lint: "pnpm lint", test: "pnpm test", build: "pnpm build"},
-		{toolchain: toolchainYarn, setup: "yarn install", lint: "yarn lint", test: "yarn test", build: "yarn build"},
-		{toolchain: toolchainBun, setup: "bun install", lint: "bun run lint", test: "bun test", build: "bun run build"},
+		{profile: "go", toolchain: toolchainGo, setup: "go mod download", lint: "go vet ./...", test: "go test ./...", build: "go build ./..."},
+		{profile: "typescript", toolchain: toolchainNPM, setup: "npm install", lint: "npm run lint", test: "npm test", build: "npm run build"},
+		{profile: "typescript", toolchain: toolchainPNPM, setup: "pnpm install", lint: "pnpm lint", test: "pnpm test", build: "pnpm build"},
+		{profile: "typescript", toolchain: toolchainYarn, setup: "yarn install", lint: "yarn lint", test: "yarn test", build: "yarn build"},
+		{profile: "typescript", toolchain: toolchainBun, setup: "bun install", lint: "bun run lint", test: "bun test", build: "bun run build"},
 	}
 
 	for _, testCase := range testCases {
 		t.Run(testCase.toolchain, func(t *testing.T) {
-			got, ok := defaultGateCommands("typescript", testCase.toolchain)
+			got, ok := defaultGateCommands(testCase.profile, testCase.toolchain)
 			if !ok {
 				t.Fatalf("defaultGateCommands returned ok=false for %s", testCase.toolchain)
 			}

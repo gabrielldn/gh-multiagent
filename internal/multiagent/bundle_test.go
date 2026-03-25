@@ -78,6 +78,7 @@ func TestBundledAssetsDoNotReferenceDeprecatedTemplateRepository(t *testing.T) {
 func isExampleTestPath(path string) bool {
 	return strings.Contains(path, "/tests/") ||
 		strings.Contains(path, "/test/") ||
+		strings.HasSuffix(path, "_test.go") ||
 		strings.HasSuffix(path, ".test.ts") ||
 		strings.HasSuffix(path, "Tests.cs") ||
 		strings.HasSuffix(path, "_test.py") ||

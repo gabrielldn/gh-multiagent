@@ -1,0 +1,15 @@
+# multiagent-profile-hash: c3ce9a2b9a9d
+name: go-profile
+
+steps:
+  - name: Setup
+    run: make setup
+
+  - name: Lint
+    run: make lint
+
+  - name: Test
+    run: make test
+
+  - name: Build
+    run: make build

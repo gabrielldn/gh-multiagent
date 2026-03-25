@@ -65,6 +65,7 @@ func TestCommandHelpTopics(t *testing.T) {
 				"gh multiagent init",
 				"Flags:",
 				"--profile <name>",
+				"`go`",
 				"`typescript`",
 			},
 		},
@@ -182,6 +183,7 @@ func TestProfileListUsesEnglishDescriptions(t *testing.T) {
 	}
 
 	for _, expected := range []string{
+		"Go projects organized around packages",
 		"Python projects with bounded contexts",
 		"Rust projects organized around crates",
 		"Java projects with domain-oriented packages",

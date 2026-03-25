@@ -1,7 +1,13 @@
 SHELL := /bin/bash
 GO_BIN ?= go
 
-.PHONY: test build build-local install-local clean
+.PHONY: setup lint test build build-local install-local clean
+
+setup:
+	$(GO_BIN) mod download
+
+lint:
+	$(GO_BIN) vet ./...
 
 test:
 	$(GO_BIN) test ./...

@@ -1,0 +1,11 @@
+{
+  "agentsSourceHash": "f278985a5b63",
+  "multiagentManaged": true,
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(secrets/**)"
+    ]
+  }
+}

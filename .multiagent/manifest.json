@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 2,
+  "bundleVersion": "dev",
+  "bundleHash": "c3ce9a2b9a9d650368c613f1c11999f63acce62c3bea97a89a8a22756c4b07a8",
+  "profile": "go",
+  "archetype": "cli",
+  "toolchain": "go",
+  "preset": "strong",
+  "includeExample": false,
+  "allowPlaceholders": false,
+  "customizationMode": "flags",
+  "managedFiles": [
+    {
+      "path": ".claude/settings.json",
+      "kind": "derived",
+      "sha256": "d404da0becfa48f10005843fec5e65823f51550d37f5b0e06322db2ddffa27dc"
+    },
+    {
+      "path": ".cursor/rules/00-core-policy.mdc",
+      "kind": "derived",
+      "sha256": "e5f42a1b59a0ecbbac60d0055961ef426d5bb457ba13f3e9c90cd4fad5e19da3"
+    },
+    {
+      "path": ".cursor/rules/10-code-policy.mdc",
+      "kind": "derived",
+      "sha256": "dedf6414a9e2e24387d3324bd8016d61639bda6a8a09741f2b1733f0ac6016c8"
+    },
+    {
+      "path": ".cursor/rules/20-docs-policy.mdc",
+      "kind": "derived",
+      "sha256": "034f7f09f4c202ddafc0119fd969c943e3f5bb713d5cf9d59c0d7dcbdf3a3365"
+    },
+    {
+      "path": ".github/PULL_REQUEST_TEMPLATE.md",
+      "kind": "derived",
+      "sha256": "9ba2e21c5e33f9dc03640734256bb315cd6e3f99306161534182fa35b82df8ef"
+    },
+    {
+      "path": ".github/copilot-instructions.md",
+      "kind": "derived",
+      "sha256": "44436a9808ac33a121e266c3eb45f6ddb77c2db2124aba13f80843e55779de66"
+    },
+    {
+      "path": ".github/instructions/code.instructions.md",
+      "kind": "derived",
+      "sha256": "7d15c23ed97e273061797c291fdbeab16e8d2c09a27c28af9c3d04b2077d1ec8"
+    },
+    {
+      "path": ".github/instructions/docs.instructions.md",
+      "kind": "derived",
+      "sha256": "e01c5226c9e22e65a490e54194143f3c97acf4315ae879dc169537d5d1a21d9b"
+    },
+    {
+      "path": ".multiagent/profile/README.md",
+      "kind": "profile",
+      "sha256": "66b34f3d4b648787c899a51be9447d2cd44d13291a1b260e9a7ed6eeb6f07e11"
+    },
+    {
+      "path": ".multiagent/profile/ci-snippet.yml",
+      "kind": "profile",
+      "sha256": "39a2f279393f07ae81de2c7a57f3d31cfb5ec50695359e9189cccc2491512788"
+    },
+    {
+      "path": "AGENTS.md",
+      "kind": "canonical",
+      "sha256": "f278985a5b6324bef9e202dc189f39e6190e3de764aeb69a6a930d359c47ff47"
+    },
+    {
+      "path": "CLAUDE.md",
+      "kind": "derived",
+      "sha256": "e14925633c82f1c97d0305823d0f47aacbbaf57dee40c0dc93b792603bca26e4"
+    }
+  ]
+}

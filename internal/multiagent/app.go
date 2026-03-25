@@ -285,7 +285,7 @@ func (app *App) runInit(args []string) int {
 	pathValue := fs.String("path", ".", "Path to the target repository")
 	profile := fs.String("profile", "", "Profile to materialize")
 	archetype := fs.String("archetype", "", "Target archetype: api|worker|library|cli|webapp|distributed|generic")
-	toolchain := fs.String("toolchain", toolchainAuto, "Toolchain to render: auto|npm|pnpm|yarn|bun|uv|cargo|maven|dotnet|custom")
+	toolchain := fs.String("toolchain", toolchainAuto, "Toolchain to render: auto|go|npm|pnpm|yarn|bun|uv|cargo|maven|dotnet|custom")
 	preset := fs.String("preset", defaultPreset, "Policy preset: strong|minimal")
 	force := fs.Bool("force", false, "Allow overwriting unmanaged compatibility files")
 	nonInteractive := fs.Bool("non-interactive", false, "Disable interactive prompts")
@@ -596,7 +596,7 @@ func (app *App) toolchainFromWizard(profile string, current string) string {
 	}
 	return app.promptRequired(
 		reader,
-		"Toolchain (npm|pnpm|yarn|bun|uv|cargo|maven|dotnet|custom)",
+		"Toolchain (go|npm|pnpm|yarn|bun|uv|cargo|maven|dotnet|custom)",
 		fallback,
 	)
 }

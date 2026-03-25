@@ -1,0 +1,18 @@
+---
+description: Documentation-focused Cursor policy derived from AGENTS.md
+globs:
+  - "**/*.md"
+---
+<!-- agents-source-hash: f278985a5b63 -->
+
+# Cursor Docs Policy
+
+This file is derived from [AGENTS.md](../../AGENTS.md).
+
+- Workspace documentation must remain aligned with AGENTS.md.
+- Preserve DDD, Design Patterns, and TDD as part of engineering and acceptance
+  documentation.
+- Record the real project Quality Gates and keep the ubiquitous language
+  aligned with the bounded contexts.
+- Never edit derived rules manually without revalidating with
+  gh multiagent sync and gh multiagent doctor.

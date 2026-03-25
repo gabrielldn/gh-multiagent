@@ -16,6 +16,7 @@ const (
 	toolchainCustom      = "custom"
 	toolchainUV          = "uv"
 	toolchainCargo       = "cargo"
+	toolchainGo          = "go"
 	toolchainMaven       = "maven"
 	toolchainDotnet      = "dotnet"
 	toolchainNPM         = "npm"
@@ -48,6 +49,7 @@ var (
 		toolchainBun,
 		toolchainUV,
 		toolchainCargo,
+		toolchainGo,
 		toolchainMaven,
 		toolchainDotnet,
 		toolchainCustom,
@@ -119,6 +121,8 @@ func defaultToolchainForProfile(profile string) string {
 		return toolchainUV
 	case "rust":
 		return toolchainCargo
+	case "go":
+		return toolchainGo
 	case "java":
 		return toolchainMaven
 	case "csharp":
@@ -206,6 +210,9 @@ func inferProfile(root string) string {
 	if fileExists(filepath.Join(root, "Cargo.toml")) {
 		candidates["rust"] = true
 	}
+	if fileExists(filepath.Join(root, "go.mod")) {
+		candidates["go"] = true
+	}
 	if fileExists(filepath.Join(root, "pom.xml")) || fileExists(filepath.Join(root, "mvnw")) {
 		candidates["java"] = true
 	}
@@ -269,6 +276,10 @@ func inferToolchain(root string, profile string, agents string) (string, error) 
 		if fileExists(filepath.Join(root, "Cargo.toml")) {
 			return toolchainCargo, nil
 		}
+	case "go":
+		if fileExists(filepath.Join(root, "go.mod")) {
+			return toolchainGo, nil
+		}
 	case "java":
 		if fileExists(filepath.Join(root, "pom.xml")) || fileExists(filepath.Join(root, "mvnw")) {
 			return toolchainMaven, nil
@@ -305,6 +316,8 @@ func inferToolchainFromCommands(commands GateCommands) string {
 		return toolchainUV
 	case strings.Contains(joined, "cargo "):
 		return toolchainCargo
+	case strings.Contains(joined, "go "):
+		return toolchainGo
 	case strings.Contains(joined, "mvnw") || strings.Contains(joined, "mvn "):
 		return toolchainMaven
 	case strings.Contains(joined, "dotnet "):
@@ -381,6 +394,9 @@ func inferArchetype(root string, agents string) string {
 	if repositoryLooksLikeAPI(root) {
 		return archetypeAPI
 	}
+	if repositoryLooksLikeGoCLI(root) {
+		return archetypeCLI
+	}
 
 	return defaultArchetype
 }
@@ -394,6 +410,14 @@ func repositoryLooksLikeAPI(root string) bool {
 		"fastapi",
 		"swagger",
 		"openapi",
+		"http.listenandserve",
+		"http.newservemux",
+		"http.handlefunc(",
+		"gin.default(",
+		"fiber.new(",
+		"echo.new(",
+		"chi.newrouter(",
+		"grpc.newserver(",
 		"axum",
 		"actix-web",
 		"spring-boot-starter-web",
@@ -410,6 +434,14 @@ func repositoryLooksLikeAPI(root string) bool {
 	}
 
 	return repositoryContainsAnyToken(root, tokens)
+}
+
+func repositoryLooksLikeGoCLI(root string) bool {
+	if !fileExists(filepath.Join(root, "go.mod")) {
+		return false
+	}
+
+	return fileExists(filepath.Join(root, "main.go")) || fileExists(filepath.Join(root, "cmd"))
 }
 
 func inferNodeArchetype(root string) string {
@@ -633,6 +665,13 @@ func defaultGateCommands(profile string, toolchain string) (GateCommands, bool) 
 			Lint:  "cargo fmt --check && cargo clippy --all-targets --all-features -- -D warnings",
 			Test:  "cargo test --all-features",
 			Build: "cargo build --all-features",
+		}, true
+	case toolchainGo:
+		return GateCommands{
+			Setup: "go mod download",
+			Lint:  "go vet ./...",
+			Test:  "go test ./...",
+			Build: "go build ./...",
 		}, true
 	case toolchainMaven:
 		return GateCommands{

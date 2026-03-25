@@ -29,6 +29,8 @@ var (
 var profileAliases = map[string]string{
 	"csharp":     "csharp",
 	"cs":         "csharp",
+	"go":         "go",
+	"golang":     "go",
 	"java":       "java",
 	"js":         "typescript",
 	"javascript": "typescript",
@@ -57,6 +59,10 @@ func AvailableProfiles() []ProfileInfo {
 		{
 			Name:        "csharp",
 			Description: "C# projects that map bounded contexts to namespaces, projects, or solutions.",
+		},
+		{
+			Name:        "go",
+			Description: "Go projects organized around packages, cmd binaries, or services with explicit ownership.",
 		},
 		{
 			Name:        "typescript",

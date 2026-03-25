@@ -167,6 +167,63 @@ func TestInitProjectDetectsTypeScriptBackstageDefaults(t *testing.T) {
 	}
 }
 
+func TestInitProjectDetectsGoCLIDefaults(t *testing.T) {
+	root := t.TempDir()
+
+	if err := writeFile(filepath.Join(root, "go.mod"), "module github.com/example/gh-multiagent\n\ngo 1.26.0\n"); err != nil {
+		t.Fatalf("writeFile returned error: %v", err)
+	}
+	if err := writeFile(filepath.Join(root, "main.go"), "package main\n\nfunc main() {}\n"); err != nil {
+		t.Fatalf("writeFile returned error: %v", err)
+	}
+
+	err := InitProject(InitOptions{
+		Path:              root,
+		Profile:           "golang",
+		CustomizationMode: "flags",
+		Scaffold: Scaffold{
+			ProjectName:    "gh-multiagent",
+			ProductSummary: "a GitHub CLI extension for managing AGENTS.md-based governance",
+		},
+		Version: testVersion,
+	})
+	if err != nil {
+		t.Fatalf("InitProject returned error: %v", err)
+	}
+
+	manifest, err := loadManifest(root)
+	if err != nil {
+		t.Fatalf("loadManifest returned error: %v", err)
+	}
+	if manifest.Profile != "go" {
+		t.Fatalf("expected canonical go profile, got %s", manifest.Profile)
+	}
+	if manifest.Toolchain != toolchainGo {
+		t.Fatalf("expected go toolchain, got %s", manifest.Toolchain)
+	}
+	if manifest.Archetype != archetypeCLI {
+		t.Fatalf("expected cli archetype for go repo, got %s", manifest.Archetype)
+	}
+
+	agents, err := readFile(filepath.Join(root, "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("readFile returned error: %v", err)
+	}
+	for _, expected := range []string{
+		"- `Profile`: `go`",
+		"- `Toolchain`: `go`",
+		"- `Archetype`: `cli`",
+		"`go mod download`",
+		"`go vet ./...`",
+		"`go test ./...`",
+		"`go build ./...`",
+	} {
+		if !strings.Contains(agents, expected) {
+			t.Fatalf("expected AGENTS.md to contain %q", expected)
+		}
+	}
+}
+
 func TestInitProjectMaterializesMinimalWorkspace(t *testing.T) {
 	root := t.TempDir()
 

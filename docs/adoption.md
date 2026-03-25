@@ -9,6 +9,7 @@ without coupling the adopting project to this repository's maintenance flow.
 
 - Start with `gh multiagent init --preset strong`.
 - Keep `allowPlaceholders=false` unless an incomplete bootstrap is intentional.
+- Use `go` for Go repositories.
 - Use `typescript` for TypeScript-first and plain JavaScript repositories.
 - Let toolchains be auto-detected when possible; override only when the real
   stack differs from the default.

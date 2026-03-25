@@ -68,9 +68,9 @@ func commandHelpTopics() map[string]helpTopic {
 				"If AGENTS.md already exists, init retrofits the repository and connects it to the managed compatibility files under .multiagent/.",
 			Flags: []helpFlag{
 				{Name: "--path <dir>", Description: "Target repository. Use `.` for the current directory.", Default: "."},
-				{Name: "--profile <name>", Description: "Language profile to materialize. Supported values are `python`, `rust`, `java`, `csharp`, and `typescript`. Friendly aliases `js`, `javascript`, and `ts` also map to `typescript`."},
+				{Name: "--profile <name>", Description: "Language profile to materialize. Supported values are `python`, `rust`, `go`, `java`, `csharp`, and `typescript`. Friendly aliases `golang`, `js`, `javascript`, and `ts` map to `go` or `typescript` as appropriate."},
 				{Name: "--archetype <name>", Description: "Repository shape. Supported values are `api`, `worker`, `library`, `cli`, `webapp`, `distributed`, and `generic`."},
-				{Name: "--toolchain <name>", Description: "Command family used for setup, lint, test, and build. Supported values are `auto`, `npm`, `pnpm`, `yarn`, `bun`, `uv`, `cargo`, `maven`, `dotnet`, and `custom`.", Default: "auto"},
+				{Name: "--toolchain <name>", Description: "Command family used for setup, lint, test, and build. Supported values are `auto`, `go`, `npm`, `pnpm`, `yarn`, `bun`, `uv`, `cargo`, `maven`, `dotnet`, and `custom`.", Default: "auto"},
 				{Name: "--preset <name>", Description: "Policy strength preset. Use `strong` for opinionated defaults and `minimal` for a lighter baseline.", Default: "strong"},
 				{Name: "--include-example", Description: "Also materialize the example project shipped with the chosen profile.", Default: "false"},
 				{Name: "--non-interactive", Description: "Disable the wizard and rely only on flags and auto-detection.", Default: "false"},
@@ -88,6 +88,7 @@ func commandHelpTopics() map[string]helpTopic {
 				{Name: "--step <text>", Description: "Repeatable operational workflow step."},
 			},
 			Examples: []string{
+				"gh multiagent init --profile go --archetype cli --toolchain go",
 				"gh multiagent init --profile typescript --archetype webapp --toolchain yarn",
 				"gh multiagent init --profile java --archetype api --non-interactive --path /srv/payments",
 				"gh multiagent init --profile rust --archetype cli --include-example",
@@ -299,6 +300,7 @@ func renderRootHelp() string {
 	}
 
 	builder.WriteString("\nQuick examples:\n")
+	builder.WriteString("  gh multiagent init --profile go --archetype cli --toolchain go\n")
 	builder.WriteString("  gh multiagent init --profile typescript --archetype webapp --toolchain yarn\n")
 	builder.WriteString("  gh multiagent sync --prune\n")
 	builder.WriteString("  gh multiagent doctor --json\n")
@@ -361,7 +363,7 @@ func renderRootManual() string {
 	builder.WriteString("  Install\n")
 	builder.WriteString("    gh extension install gabrielldn/gh-multiagent\n\n")
 	builder.WriteString("  Greenfield bootstrap\n")
-	builder.WriteString("    gh multiagent init --profile typescript --archetype api --toolchain pnpm\n")
+	builder.WriteString("    gh multiagent init --profile go --archetype cli --toolchain go\n")
 	builder.WriteString("    Edit AGENTS.md so the domain, guardrails, and commands are real.\n")
 	builder.WriteString("    gh multiagent sync\n")
 	builder.WriteString("    gh multiagent doctor\n\n")
@@ -379,6 +381,8 @@ func renderRootManual() string {
 	builder.WriteString("  - `strong` is the default preset and enables the more opinionated baseline.\n")
 	builder.WriteString("  - `allow-placeholders=false` is the default. Placeholder content stays only\n")
 	builder.WriteString("    when you opt into it.\n")
+	builder.WriteString("  - Go repositories should use the `go` profile; `golang` is accepted as a\n")
+	builder.WriteString("    friendly alias.\n")
 	builder.WriteString("  - JavaScript repositories should use the `typescript` profile; `js`,\n")
 	builder.WriteString("    `javascript`, and `ts` are accepted as friendly aliases.\n")
 	builder.WriteString("  - `Swagger/OpenAPI`, `Feature Flags`, `Clean Architecture`, and\n")

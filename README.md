@@ -68,10 +68,11 @@ gh multiagent version
 Use this when the repository is new or does not yet contain an `AGENTS.md`.
 
 ```bash
-mkdir backstage-idp
-cd backstage-idp
+mkdir trailops-cli
+cd trailops-cli
+go mod init example.com/trailops-cli
 
-gh multiagent init --profile typescript --archetype webapp --toolchain yarn
+gh multiagent init --profile go --archetype cli --toolchain go
 gh multiagent sync
 gh multiagent doctor
 ```
@@ -89,18 +90,21 @@ Use this when the repository already has code and you want to adopt the managed
 layer without losing the existing project layout.
 
 ```bash
-cd /srv/backstage
+cd /srv/trailops-cli
 
 gh multiagent init \
-  --profile typescript \
-  --archetype webapp \
-  --toolchain yarn \
+  --profile go \
+  --archetype cli \
+  --toolchain go \
   --non-interactive \
   --path .
 
 gh multiagent sync --path .
 gh multiagent doctor --path .
 ```
+
+For web apps or Node services, use the `typescript` profile and let the package
+manager auto-detection pick `npm`, `pnpm`, `yarn`, or `bun` when possible.
 
 ### Profile switch example
 
@@ -141,9 +145,14 @@ This refreshes the active profile metadata in `AGENTS.md`, updates
 
 - `python`
 - `rust`
+- `go`
 - `java`
 - `csharp`
 - `typescript`
+
+Go repositories should use the `go` profile. The CLI accepts `golang` as a
+friendly alias, but the manifest and generated files always use the canonical
+`go` profile name.
 
 JavaScript repositories should also use the `typescript` profile. The CLI
 accepts `js`, `javascript`, and `ts` as friendly aliases, but the manifest and
@@ -154,6 +163,7 @@ generated files always use the canonical `typescript` profile name.
 - `typescript` -> `npm`
 - `python` -> `uv`
 - `rust` -> `cargo`
+- `go` -> `go`
 - `java` -> `maven`
 - `csharp` -> `dotnet`
 
@@ -198,7 +208,7 @@ Use this as the standard operating flow after installation:
 In practice:
 
 ```bash
-gh multiagent init --profile typescript --archetype api --toolchain pnpm
+gh multiagent init --profile go --archetype cli --toolchain go
 # edit AGENTS.md
 gh multiagent sync
 gh multiagent doctor
@@ -247,10 +257,10 @@ gh multiagent doctor
 When you are working on the extension itself:
 
 ```bash
-go test ./...
-make build-local
-gh extension install . --force
-gh multiagent version
+make setup
+make lint
+make test
+make build
 ```
 
 Use the maintainer docs when you need the bundle lifecycle, architecture, or
@@ -271,6 +281,7 @@ gh extension install gabrielldn/gh-multiagent
 Maintainer flow:
 
 ```bash
+# first promote validated changes from dev into main
 gh workflow run release.yml -f version=0.1.5 -f target=main
 ```
 
