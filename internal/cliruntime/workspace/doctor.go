@@ -12,6 +12,7 @@ import (
 	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/profile"
 	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/render"
 	"github.com/gabrielldn/gh-multiagent/internal/sharedkernel"
+	"github.com/gabrielldn/gh-multiagent/internal/sharedkernel/policydoc"
 )
 
 func requiredSectionTitles() []string {
@@ -36,7 +37,7 @@ type technicalDefaults struct {
 }
 
 func parseTechnicalDefaults(agents string) technicalDefaults {
-	section, err := render.ExtractSection(agents, "Defaults Tecnicos")
+	section, err := policydoc.ExtractSection(agents, "Defaults Tecnicos")
 	if err != nil {
 		return technicalDefaults{}
 	}
