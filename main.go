@@ -3,7 +3,8 @@ package main
 import (
 	"os"
 
-	"github.com/gabrielldn/gh-multiagent/internal/multiagent"
+	"github.com/gabrielldn/gh-multiagent/internal/cliruntime/app"
+	"github.com/gabrielldn/gh-multiagent/internal/sharedkernel"
 )
 
 var (
@@ -13,16 +14,16 @@ var (
 )
 
 func main() {
-	app := multiagent.NewApp(
+	runtimeApp := app.NewApp(
 		os.Stdin,
 		os.Stdout,
 		os.Stderr,
-		multiagent.VersionInfo{
+		sharedkernel.VersionInfo{
 			Version:   version,
 			Commit:    commit,
 			BuildDate: buildDate,
 		},
 	)
 
-	os.Exit(app.Run(os.Args[1:]))
+	os.Exit(runtimeApp.Run(os.Args[1:]))
 }

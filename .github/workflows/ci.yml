@@ -16,8 +16,17 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Test
-        run: go test ./...
+      - name: Setup dependencies
+        run: make setup
 
-      - name: Build local binary
-        run: go build -o dist/gh-multiagent .
+      - name: Lint
+        run: make lint
+
+      - name: Test
+        run: make test
+
+      - name: Build
+        run: make build
+
+      - name: Self-dogfood doctor
+        run: go run . doctor --json

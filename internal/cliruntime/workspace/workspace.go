@@ -1,4 +1,4 @@
-package multiagent
+package workspace
 
 import (
 	"encoding/json"
@@ -9,9 +9,53 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/assets"
+	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/profile"
+	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/render"
+	"github.com/gabrielldn/gh-multiagent/internal/sharedkernel"
 )
 
-func resolveRoot(pathValue string) (string, error) {
+const schemaVersion = 2
+
+type InitOptions struct {
+	Path              string
+	Profile           string
+	Archetype         string
+	Toolchain         string
+	Preset            string
+	Force             bool
+	NonInteractive    bool
+	IncludeExample    bool
+	AllowPlaceholders bool
+	Scaffold          sharedkernel.Scaffold
+	CustomizationMode string
+	Version           sharedkernel.VersionInfo
+}
+
+type SyncOptions struct {
+	Path    string
+	Prune   bool
+	Force   bool
+	Version sharedkernel.VersionInfo
+}
+
+type ProfileUseOptions struct {
+	Path           string
+	Profile        string
+	IncludeExample *bool
+	Force          bool
+	Prune          bool
+	Version        sharedkernel.VersionInfo
+}
+
+type ExpectedFile struct {
+	Path    string
+	Kind    string
+	Content string
+}
+
+func ResolveRoot(pathValue string) (string, error) {
 	if pathValue == "" {
 		pathValue = "."
 	}
@@ -49,20 +93,20 @@ func manifestPath(root string) string {
 	return filepath.Join(root, ".multiagent", "manifest.json")
 }
 
-func loadManifest(root string) (Manifest, error) {
+func loadManifest(root string) (sharedkernel.Manifest, error) {
 	pathValue := manifestPath(root)
 	contents, err := os.ReadFile(pathValue)
 	if err != nil {
-		return Manifest{}, err
+		return sharedkernel.Manifest{}, err
 	}
 
-	var manifest Manifest
+	var manifest sharedkernel.Manifest
 	if err := json.Unmarshal(contents, &manifest); err != nil {
-		return Manifest{}, err
+		return sharedkernel.Manifest{}, err
 	}
 
 	if manifest.SchemaVersion != 1 && manifest.SchemaVersion != schemaVersion {
-		return Manifest{}, fmt.Errorf(
+		return sharedkernel.Manifest{}, fmt.Errorf(
 			"unsupported manifest schema version %d; expected %d",
 			manifest.SchemaVersion,
 			schemaVersion,
@@ -73,7 +117,7 @@ func loadManifest(root string) (Manifest, error) {
 	return normalizeManifest(root, manifest, agents)
 }
 
-func saveManifest(root string, manifest Manifest) error {
+func saveManifest(root string, manifest sharedkernel.Manifest) error {
 	pathValue := manifestPath(root)
 	manifest.SchemaVersion = schemaVersion
 
@@ -85,8 +129,8 @@ func saveManifest(root string, manifest Manifest) error {
 	return writeFile(pathValue, string(contents)+"\n")
 }
 
-func managedFileSet(manifest Manifest) map[string]ManagedFile {
-	set := map[string]ManagedFile{}
+func managedFileSet(manifest sharedkernel.Manifest) map[string]sharedkernel.ManagedFile {
+	set := map[string]sharedkernel.ManagedFile{}
 
 	for _, file := range manifest.ManagedFiles {
 		set[file.Path] = file
@@ -95,81 +139,81 @@ func managedFileSet(manifest Manifest) map[string]ManagedFile {
 	return set
 }
 
-func normalizeManifest(root string, manifest Manifest, agents string) (Manifest, error) {
+func normalizeManifest(root string, manifest sharedkernel.Manifest, agents string) (sharedkernel.Manifest, error) {
 	output := manifest
 	output.SchemaVersion = schemaVersion
-	output.Preset = normalizePreset(output.Preset)
+	output.Preset = profile.NormalizePreset(output.Preset)
 	output.AllowPlaceholders = manifest.AllowPlaceholders
-	output.Profile = normalizeProfile(output.Profile)
+	output.Profile = profile.NormalizeProfile(output.Profile)
 
-	if !IsSupportedProfile(output.Profile) {
-		return Manifest{}, fmt.Errorf("unsupported profile: %s", output.Profile)
+	if !profile.IsSupportedProfile(output.Profile) {
+		return sharedkernel.Manifest{}, fmt.Errorf("unsupported profile: %s", output.Profile)
 	}
 
 	if output.Archetype == "" {
-		output.Archetype = inferArchetype(root, agents)
+		output.Archetype = profile.InferArchetype(root, agents)
 	}
-	output.Archetype = normalizeArchetype(output.Archetype)
+	output.Archetype = profile.NormalizeArchetype(output.Archetype)
 
-	if output.Toolchain == "" || output.Toolchain == toolchainAuto {
-		inferredToolchain, inferErr := inferToolchain(root, output.Profile, agents)
+	if output.Toolchain == "" || output.Toolchain == profile.ToolchainAuto {
+		inferredToolchain, inferErr := profile.InferToolchain(root, output.Profile, agents)
 		if inferErr != nil {
-			return Manifest{}, inferErr
+			return sharedkernel.Manifest{}, inferErr
 		}
 		output.Toolchain = inferredToolchain
 	}
 	if output.Toolchain == "" {
 		if output.AllowPlaceholders {
-			output.Toolchain = toolchainCustom
+			output.Toolchain = profile.ToolchainCustom
 		} else {
-			return Manifest{}, newMissingToolchainError(root, output.Profile)
+			return sharedkernel.Manifest{}, profile.NewMissingToolchainError(root, output.Profile)
 		}
 	}
-	if !IsSupportedToolchain(output.Toolchain) {
-		output.Toolchain = toolchainCustom
+	if !profile.IsSupportedToolchain(output.Toolchain) {
+		output.Toolchain = profile.ToolchainCustom
 	}
 
 	return output, nil
 }
 
-func parseScaffoldFromAgents(root string, agents string, manifest Manifest) (Scaffold, error) {
-	visaoGeral, err := extractSection(agents, "Visao Geral")
+func parseScaffoldFromAgents(root string, agents string, manifest sharedkernel.Manifest) (sharedkernel.Scaffold, error) {
+	visaoGeral, err := render.ExtractSection(agents, "Visao Geral")
 	if err != nil {
-		return Scaffold{}, err
+		return sharedkernel.Scaffold{}, err
 	}
 
-	guardrails, err := extractSection(agents, "Guardrails")
+	guardrails, err := render.ExtractSection(agents, "Guardrails")
 	if err != nil {
-		return Scaffold{}, err
+		return sharedkernel.Scaffold{}, err
 	}
 
-	qualityGates, err := extractSection(agents, "Quality Gates")
+	qualityGates, err := render.ExtractSection(agents, "Quality Gates")
 	if err != nil {
-		return Scaffold{}, err
+		return sharedkernel.Scaffold{}, err
 	}
 
-	languageSection, err := extractSection(agents, "Linguagem Ubiqua")
+	languageSection, err := render.ExtractSection(agents, "Linguagem Ubiqua")
 	if err != nil {
-		return Scaffold{}, err
+		return sharedkernel.Scaffold{}, err
 	}
 
-	boundedContextsSection, err := extractSection(agents, "Bounded Contexts")
+	boundedContextsSection, err := render.ExtractSection(agents, "Bounded Contexts")
 	if err != nil {
-		return Scaffold{}, err
+		return sharedkernel.Scaffold{}, err
 	}
 
-	operationalFlow, err := extractSection(agents, "Fluxo Operacional")
+	operationalFlow, err := render.ExtractSection(agents, "Fluxo Operacional")
 	if err != nil {
-		return Scaffold{}, err
+		return sharedkernel.Scaffold{}, err
 	}
 
 	projectName := parseProjectName(root, agents)
-	gateCommands, err := ParseGateCommands(qualityGates)
+	gateCommands, err := render.ParseGateCommands(qualityGates)
 	if err != nil {
-		return Scaffold{}, err
+		return sharedkernel.Scaffold{}, err
 	}
 
-	return Scaffold{
+	return sharedkernel.Scaffold{
 		ProjectName:       projectName,
 		ProductSummary:    parseProductSummary(projectName, visaoGeral),
 		ProductGuardrails: parseBulletItems(guardrails),
@@ -239,8 +283,8 @@ func parseBulletItems(section string) []string {
 	return items
 }
 
-func parseLanguageMapEntries(section string) []LanguageMapEntry {
-	items := []LanguageMapEntry{}
+func parseLanguageMapEntries(section string) []sharedkernel.LanguageMapEntry {
+	items := []sharedkernel.LanguageMapEntry{}
 	for _, line := range strings.Split(section, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if !strings.HasPrefix(trimmed, "- `") {
@@ -258,7 +302,7 @@ func parseLanguageMapEntries(section string) []LanguageMapEntry {
 			continue
 		}
 
-		items = append(items, LanguageMapEntry{
+		items = append(items, sharedkernel.LanguageMapEntry{
 			Local:     local,
 			Canonical: canonical,
 		})
@@ -267,8 +311,8 @@ func parseLanguageMapEntries(section string) []LanguageMapEntry {
 	return items
 }
 
-func parseBoundedContextSection(section string) []BoundedContext {
-	items := []BoundedContext{}
+func parseBoundedContextSection(section string) []sharedkernel.BoundedContext {
+	items := []sharedkernel.BoundedContext{}
 	for _, line := range strings.Split(section, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if !strings.HasPrefix(trimmed, "- `") {
@@ -287,7 +331,7 @@ func parseBoundedContextSection(section string) []BoundedContext {
 			continue
 		}
 
-		items = append(items, BoundedContext{
+		items = append(items, sharedkernel.BoundedContext{
 			Name:        name,
 			Description: description,
 		})
@@ -319,23 +363,23 @@ func parseOperationalSteps(section string) []string {
 	return items
 }
 
-func deriveExpectedFiles(agents string, manifest Manifest) ([]ExpectedFile, error) {
-	sections, err := ExtractRequiredSections(agents)
+func deriveExpectedFiles(agents string, manifest sharedkernel.Manifest) ([]ExpectedFile, error) {
+	sections, err := render.ExtractRequiredSections(agents)
 	if err != nil {
 		return nil, err
 	}
 
-	gateCommands, err := ParseGateCommands(sections["Quality Gates"])
+	gateCommands, err := render.ParseGateCommands(sections["Quality Gates"])
 	if err != nil {
 		return nil, err
 	}
 
-	derivedFiles, err := RenderDerivedFiles(agents)
+	derivedFiles, err := render.RenderDerivedFiles(agents)
 	if err != nil {
 		return nil, err
 	}
 
-	profileFiles, err := RenderProfileFiles(manifest, gateCommands)
+	profileFiles, err := render.RenderProfileFiles(manifest, gateCommands)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +419,7 @@ func deriveExpectedFiles(agents string, manifest Manifest) ([]ExpectedFile, erro
 	return expected, nil
 }
 
-func materializeFiles(root string, manifest Manifest, expected []ExpectedFile, force bool, prune bool) (Manifest, error) {
+func materializeFiles(root string, manifest sharedkernel.Manifest, expected []ExpectedFile, force bool, prune bool) (sharedkernel.Manifest, error) {
 	previousManaged := managedFileSet(manifest)
 	expectedMap := map[string]ExpectedFile{}
 
@@ -395,12 +439,12 @@ func materializeFiles(root string, manifest Manifest, expected []ExpectedFile, f
 
 		contents, err := readFile(absolutePath)
 		if err != nil {
-			return Manifest{}, err
+			return sharedkernel.Manifest{}, err
 		}
 
 		_, isManaged := previousManaged[file.Path]
-		if !isManaged && !HasGeneratedMarker(contents) && !force {
-			return Manifest{}, fmt.Errorf(
+		if !isManaged && !render.HasGeneratedMarker(contents) && !force {
+			return sharedkernel.Manifest{}, fmt.Errorf(
 				"refusing to overwrite unmanaged file: %s",
 				file.Path,
 			)
@@ -416,7 +460,7 @@ func materializeFiles(root string, manifest Manifest, expected []ExpectedFile, f
 			filepath.Join(root, filepath.FromSlash(file.Path)),
 			file.Content,
 		); err != nil {
-			return Manifest{}, err
+			return sharedkernel.Manifest{}, err
 		}
 	}
 
@@ -432,25 +476,25 @@ func materializeFiles(root string, manifest Manifest, expected []ExpectedFile, f
 
 			target := filepath.Join(root, filepath.FromSlash(oldPath))
 			if err := os.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return Manifest{}, err
+				return sharedkernel.Manifest{}, err
 			}
 		}
 
 		if err := pruneProfileOwnedFiles(root, expectedMap); err != nil {
-			return Manifest{}, err
+			return sharedkernel.Manifest{}, err
 		}
 	}
 
 	nextManifest := manifest
 	nextManifest.SchemaVersion = schemaVersion
-	nextManifest.BundleHash = BundleHash()
-	nextManifest.ManagedFiles = []ManagedFile{}
+	nextManifest.BundleHash = assets.BundleHash()
+	nextManifest.ManagedFiles = []sharedkernel.ManagedFile{}
 
 	for _, file := range expected {
-		nextManifest.ManagedFiles = append(nextManifest.ManagedFiles, ManagedFile{
+		nextManifest.ManagedFiles = append(nextManifest.ManagedFiles, sharedkernel.ManagedFile{
 			Path:   file.Path,
 			Kind:   file.Kind,
-			SHA256: HashContent(file.Content),
+			SHA256: render.HashContent(file.Content),
 		})
 	}
 
@@ -497,7 +541,7 @@ func pruneProfileOwnedFiles(root string, expected map[string]ExpectedFile) error
 	return nil
 }
 
-func syncProject(root string, manifest Manifest, options SyncOptions) error {
+func syncProject(root string, manifest sharedkernel.Manifest, options SyncOptions) error {
 	agents, err := readFile(filepath.Join(root, "AGENTS.md"))
 	if err != nil {
 		return err
@@ -521,7 +565,7 @@ func syncProject(root string, manifest Manifest, options SyncOptions) error {
 }
 
 func InitProject(options InitOptions) error {
-	root, err := resolveRoot(options.Path)
+	root, err := ResolveRoot(options.Path)
 	if err != nil {
 		return err
 	}
@@ -535,10 +579,9 @@ func InitProject(options InitOptions) error {
 		return fmt.Errorf("repository already initialized: %s", manifestLocation)
 	}
 
-	profile := options.Profile
-	profile = normalizeProfile(profile)
-	if !IsSupportedProfile(profile) {
-		return fmt.Errorf("unsupported profile: %s", profile)
+	profileName := profile.NormalizeProfile(options.Profile)
+	if !profile.IsSupportedProfile(profileName) {
+		return fmt.Errorf("unsupported profile: %s", profileName)
 	}
 
 	agentsContents := ""
@@ -547,37 +590,37 @@ func InitProject(options InitOptions) error {
 		if err != nil {
 			return err
 		}
-		if !options.AllowPlaceholders && len(FindPlaceholders(agentsContents)) > 0 {
+		if !options.AllowPlaceholders && len(render.FindPlaceholders(agentsContents)) > 0 {
 			return fmt.Errorf("existing AGENTS.md still contains placeholders; replace them or rerun init with --allow-placeholders")
 		}
 	}
 
 	archetype := options.Archetype
 	if archetype == "" {
-		archetype = inferArchetype(root, agentsContents)
+		archetype = profile.InferArchetype(root, agentsContents)
 	}
 	toolchain := options.Toolchain
-	if toolchain == "" || toolchain == toolchainAuto {
-		inferredToolchain, inferErr := inferToolchain(root, profile, agentsContents)
+	if toolchain == "" || toolchain == profile.ToolchainAuto {
+		inferredToolchain, inferErr := profile.InferToolchain(root, profileName, agentsContents)
 		if inferErr != nil {
 			return inferErr
 		}
 		toolchain = inferredToolchain
 		if toolchain == "" && !agentsExists {
-			toolchain = defaultToolchainForProfile(profile)
+			toolchain = profile.DefaultToolchainForProfile(profileName)
 		}
 	}
-	preset := normalizePreset(options.Preset)
+	preset := profile.NormalizePreset(options.Preset)
 	if preset == "" {
-		preset = defaultPreset
+		preset = profile.DefaultPreset
 	}
 
-	manifest := Manifest{
+	manifest := sharedkernel.Manifest{
 		SchemaVersion:     schemaVersion,
 		BundleVersion:     options.Version.Version,
-		BundleHash:        BundleHash(),
-		Profile:           profile,
-		Archetype:         normalizeArchetype(archetype),
+		BundleHash:        assets.BundleHash(),
+		Profile:           profileName,
+		Archetype:         profile.NormalizeArchetype(archetype),
 		Toolchain:         toolchain,
 		Preset:            preset,
 		IncludeExample:    options.IncludeExample,
@@ -586,9 +629,9 @@ func InitProject(options InitOptions) error {
 	}
 
 	if !agentsExists {
-		scaffold, prepErr := prepareScaffold(
+		scaffold, prepErr := profile.PrepareScaffold(
 			root,
-			profile,
+			profileName,
 			manifest.Archetype,
 			manifest.Toolchain,
 			manifest.Preset,
@@ -602,7 +645,7 @@ func InitProject(options InitOptions) error {
 		manifest.Archetype = scaffold.Archetype
 		manifest.Preset = scaffold.Preset
 
-		agents, renderErr := RenderAgents(scaffold)
+		agents, renderErr := render.RenderAgents(scaffold)
 		if renderErr != nil {
 			return renderErr
 		}
@@ -632,7 +675,7 @@ func InitProject(options InitOptions) error {
 }
 
 func SyncProject(options SyncOptions) error {
-	root, err := resolveRoot(options.Path)
+	root, err := ResolveRoot(options.Path)
 	if err != nil {
 		return err
 	}
@@ -650,13 +693,13 @@ func SyncProject(options SyncOptions) error {
 }
 
 func UseProfile(options ProfileUseOptions) error {
-	root, err := resolveRoot(options.Path)
+	root, err := ResolveRoot(options.Path)
 	if err != nil {
 		return err
 	}
 
-	targetProfile := normalizeProfile(options.Profile)
-	if !IsSupportedProfile(targetProfile) {
+	targetProfile := profile.NormalizeProfile(options.Profile)
+	if !profile.IsSupportedProfile(targetProfile) {
 		return fmt.Errorf("unsupported profile: %s", options.Profile)
 	}
 
@@ -675,17 +718,17 @@ func UseProfile(options ProfileUseOptions) error {
 		return err
 	}
 
-	if manifest.Profile == targetProfile && manifest.Toolchain != "" && manifest.Toolchain != toolchainAuto {
+	if manifest.Profile == targetProfile && manifest.Toolchain != "" && manifest.Toolchain != profile.ToolchainAuto {
 		manifest.Profile = targetProfile
 	} else {
 		manifest.Profile = targetProfile
-		inferredToolchain, inferErr := inferToolchain(root, manifest.Profile, "")
+		inferredToolchain, inferErr := profile.InferToolchain(root, manifest.Profile, "")
 		if inferErr != nil {
 			return inferErr
 		}
 		manifest.Toolchain = inferredToolchain
-		if manifest.Toolchain == "" || manifest.Toolchain == toolchainAuto {
-			manifest.Toolchain = defaultToolchainForProfile(manifest.Profile)
+		if manifest.Toolchain == "" || manifest.Toolchain == profile.ToolchainAuto {
+			manifest.Toolchain = profile.DefaultToolchainForProfile(manifest.Profile)
 		}
 	}
 	if options.IncludeExample != nil {
@@ -705,7 +748,7 @@ func UseProfile(options ProfileUseOptions) error {
 	scaffold.TestCommand = ""
 	scaffold.BuildCommand = ""
 
-	prepared, err := prepareScaffold(
+	prepared, err := profile.PrepareScaffold(
 		root,
 		manifest.Profile,
 		manifest.Archetype,
@@ -722,7 +765,7 @@ func UseProfile(options ProfileUseOptions) error {
 	manifest.Archetype = prepared.Archetype
 	manifest.Preset = prepared.Preset
 
-	renderedAgents, err := RenderAgents(prepared)
+	renderedAgents, err := render.RenderAgents(prepared)
 	if err != nil {
 		return err
 	}

@@ -1,13 +1,18 @@
-package multiagent
+package app
 
 import (
 	"bufio"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/gabrielldn/gh-multiagent/internal/cliruntime/workspace"
+	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/profile"
+	"github.com/gabrielldn/gh-multiagent/internal/sharedkernel"
 )
 
 type stringSliceFlag []string
@@ -25,10 +30,10 @@ type App struct {
 	stdin   io.Reader
 	stdout  io.Writer
 	stderr  io.Writer
-	version VersionInfo
+	version sharedkernel.VersionInfo
 }
 
-func NewApp(stdin io.Reader, stdout io.Writer, stderr io.Writer, version VersionInfo) *App {
+func NewApp(stdin io.Reader, stdout io.Writer, stderr io.Writer, version sharedkernel.VersionInfo) *App {
 	return &App{
 		stdin:   stdin,
 		stdout:  stdout,
@@ -159,8 +164,8 @@ func (app *App) runProfile(args []string) int {
 			}
 			return 0
 		}
-		for _, profile := range AvailableProfiles() {
-			fmt.Fprintf(app.stdout, "%s\t%s\n", profile.Name, profile.Description)
+		for _, availableProfile := range profile.AvailableProfiles() {
+			fmt.Fprintf(app.stdout, "%s\t%s\n", availableProfile.Name, availableProfile.Description)
 		}
 		return 0
 	case "use":
@@ -199,7 +204,7 @@ func (app *App) runProfileUse(args []string) int {
 		_ = app.printTopicHelp(app.stderr, "profile use")
 		return 1
 	}
-	profileName = normalizeProfile(profileName)
+	profileName = profile.NormalizeProfile(profileName)
 
 	var includeExampleValue *bool
 	fs.Visit(func(item *flag.Flag) {
@@ -209,7 +214,7 @@ func (app *App) runProfileUse(args []string) int {
 		}
 	})
 
-	if err := UseProfile(ProfileUseOptions{
+	if err := workspace.UseProfile(workspace.ProfileUseOptions{
 		Path:           *pathValue,
 		Profile:        profileName,
 		IncludeExample: includeExampleValue,
@@ -236,7 +241,7 @@ func (app *App) runSync(args []string) int {
 		return app.handleFlagParseError("sync", err)
 	}
 
-	if err := SyncProject(SyncOptions{
+	if err := workspace.SyncProject(workspace.SyncOptions{
 		Path:    *pathValue,
 		Prune:   *prune,
 		Force:   *force,
@@ -260,7 +265,7 @@ func (app *App) runDoctor(args []string) int {
 		return app.handleFlagParseError("doctor", err)
 	}
 
-	report, err := Doctor(SyncOptions{
+	report, err := workspace.Doctor(workspace.SyncOptions{
 		Path:    *pathValue,
 		Version: app.version,
 	})
@@ -269,24 +274,24 @@ func (app *App) runDoctor(args []string) int {
 		return 1
 	}
 
-	output, err := FormatDoctorReport(report, *asJSON)
+	output, err := workspace.FormatDoctorReport(report, *asJSON)
 	if err != nil {
 		fmt.Fprintln(app.stderr, err)
 		return 1
 	}
 
 	fmt.Fprint(app.stdout, output)
-	return DoctorExitCode(report)
+	return workspace.DoctorExitCode(report)
 }
 
 func (app *App) runInit(args []string) int {
 	fs := app.newFlagSet("init")
 
 	pathValue := fs.String("path", ".", "Path to the target repository")
-	profile := fs.String("profile", "", "Profile to materialize")
+	profileValue := fs.String("profile", "", "Profile to materialize")
 	archetype := fs.String("archetype", "", "Target archetype: api|worker|library|cli|webapp|distributed|generic")
-	toolchain := fs.String("toolchain", toolchainAuto, "Toolchain to render: auto|go|npm|pnpm|yarn|bun|uv|cargo|maven|dotnet|custom")
-	preset := fs.String("preset", defaultPreset, "Policy preset: strong|minimal")
+	toolchain := fs.String("toolchain", profile.ToolchainAuto, "Toolchain to render: auto|go|npm|pnpm|yarn|bun|uv|cargo|maven|dotnet|custom")
+	preset := fs.String("preset", profile.DefaultPreset, "Policy preset: strong|minimal")
 	force := fs.Bool("force", false, "Allow overwriting unmanaged compatibility files")
 	nonInteractive := fs.Bool("non-interactive", false, "Disable interactive prompts")
 	includeExample := fs.Bool("include-example", false, "Also manage the profile example files")
@@ -311,7 +316,7 @@ func (app *App) runInit(args []string) int {
 		return app.handleFlagParseError("init", err)
 	}
 
-	root, err := resolveRoot(*pathValue)
+	root, err := workspace.ResolveRoot(*pathValue)
 	if err != nil {
 		fmt.Fprintln(app.stderr, err)
 		return 1
@@ -320,14 +325,14 @@ func (app *App) runInit(args []string) int {
 	agentsPath := filepath.Join(root, "AGENTS.md")
 	needsScaffold := !fileExists(agentsPath)
 
-	selectedProfile := firstNonEmpty(*profile, inferProfile(root))
-	selectedProfile = normalizeProfile(selectedProfile)
-	selectedArchetype := firstNonEmpty(*archetype, inferArchetype(root, ""))
+	selectedProfile := firstNonEmpty(*profileValue, profile.InferProfile(root))
+	selectedProfile = profile.NormalizeProfile(selectedProfile)
+	selectedArchetype := firstNonEmpty(*archetype, profile.InferArchetype(root, ""))
 	selectedToolchain := *toolchain
-	selectedPreset := normalizePreset(*preset)
+	selectedPreset := profile.NormalizePreset(*preset)
 	selectedAllowPlaceholders := *allowPlaceholders
 
-	scaffold := Scaffold{
+	scaffold := sharedkernel.Scaffold{
 		ProjectName:       *projectName,
 		ProductSummary:    *productSummary,
 		ProductGuardrails: []string(guardrails),
@@ -375,12 +380,12 @@ func (app *App) runInit(args []string) int {
 		}
 		return 1
 	}
-	selectedProfile = normalizeProfile(selectedProfile)
-	if !IsSupportedArchetype(normalizeArchetype(selectedArchetype)) {
+	selectedProfile = profile.NormalizeProfile(selectedProfile)
+	if !profile.IsSupportedArchetype(profile.NormalizeArchetype(selectedArchetype)) {
 		fmt.Fprintln(app.stderr, "unsupported archetype")
 		return 1
 	}
-	if !IsSupportedToolchain(selectedToolchain) {
+	if !profile.IsSupportedToolchain(selectedToolchain) {
 		fmt.Fprintln(app.stderr, "unsupported toolchain")
 		return 1
 	}
@@ -389,7 +394,7 @@ func (app *App) runInit(args []string) int {
 		customizationMode = "retrofit"
 	}
 
-	if err := InitProject(InitOptions{
+	if err := workspace.InitProject(workspace.InitOptions{
 		Path:              root,
 		Profile:           selectedProfile,
 		Archetype:         selectedArchetype,
@@ -421,15 +426,15 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-func parseLanguageEntries(values []string) []LanguageMapEntry {
-	result := []LanguageMapEntry{}
+func parseLanguageEntries(values []string) []sharedkernel.LanguageMapEntry {
+	result := []sharedkernel.LanguageMapEntry{}
 	for _, value := range values {
 		parts := strings.SplitN(value, ":", 2)
 		if len(parts) != 2 {
 			continue
 		}
 
-		result = append(result, LanguageMapEntry{
+		result = append(result, sharedkernel.LanguageMapEntry{
 			Local:     strings.TrimSpace(parts[0]),
 			Canonical: strings.TrimSpace(parts[1]),
 		})
@@ -438,15 +443,15 @@ func parseLanguageEntries(values []string) []LanguageMapEntry {
 	return result
 }
 
-func parseBoundedContexts(values []string) []BoundedContext {
-	result := []BoundedContext{}
+func parseBoundedContexts(values []string) []sharedkernel.BoundedContext {
+	result := []sharedkernel.BoundedContext{}
 	for _, value := range values {
 		parts := strings.SplitN(value, ":", 2)
 		if len(parts) != 2 {
 			continue
 		}
 
-		result = append(result, BoundedContext{
+		result = append(result, sharedkernel.BoundedContext{
 			Name:        strings.TrimSpace(parts[0]),
 			Description: strings.TrimSpace(parts[1]),
 		})
@@ -455,17 +460,17 @@ func parseBoundedContexts(values []string) []BoundedContext {
 	return result
 }
 
-func (app *App) collectScaffold(root string, seed Scaffold, profile string, archetype string, toolchain string, preset string, allowPlaceholders bool) (Scaffold, error) {
+func (app *App) collectScaffold(root string, seed sharedkernel.Scaffold, selectedProfile string, archetype string, toolchain string, preset string, allowPlaceholders bool) (sharedkernel.Scaffold, error) {
 	reader := bufio.NewReader(app.stdin)
-	scaffold := normalizeScaffold(seed)
-	profile = normalizeProfile(profile)
+	scaffold := seed
+	selectedProfile = profile.NormalizeProfile(selectedProfile)
 
 	scaffold.ProjectName = app.promptRequired(reader, "Project name", firstNonEmpty(scaffold.ProjectName, filepath.Base(root)))
 	scaffold.ProductSummary = app.promptRequired(reader, "Product summary", firstNonEmpty(scaffold.ProductSummary, "a product with reusable multi-agent governance, high-standard guardrails, and explicit ownership"))
 
-	recommendedCommands, hasRecommended := defaultGateCommands(profile, toolchain)
+	recommendedCommands, hasRecommended := profile.DefaultGateCommands(selectedProfile, toolchain)
 	if allowPlaceholders && !hasRecommended {
-		recommendedCommands = placeholderGateCommands()
+		recommendedCommands = profile.PlaceholderGateCommands()
 	}
 
 	scaffold.SetupCommand = app.promptRequired(reader, "Setup command", firstNonEmpty(scaffold.SetupCommand, recommendedCommands.Setup))
@@ -474,7 +479,7 @@ func (app *App) collectScaffold(root string, seed Scaffold, profile string, arch
 	scaffold.BuildCommand = app.promptRequired(reader, "Build command", firstNonEmpty(scaffold.BuildCommand, recommendedCommands.Build))
 
 	guardrails := []string{}
-	for index, fallback := range defaultGuardrails(preset) {
+	for index, fallback := range profile.DefaultGuardrails(preset) {
 		guardrails = append(guardrails, app.promptRequired(
 			reader,
 			fmt.Sprintf("Guardrail %d", index+1),
@@ -493,12 +498,12 @@ func (app *App) collectScaffold(root string, seed Scaffold, profile string, arch
 	contextInput := app.promptRequired(
 		reader,
 		"Bounded contexts (name:description; separate multiple items with ';')",
-		serializeBoundedContexts(defaultBoundedContexts(archetype), scaffold.BoundedContexts),
+		serializeBoundedContexts(profile.DefaultBoundedContexts(archetype), scaffold.BoundedContexts),
 	)
 	scaffold.BoundedContexts = parseBoundedContexts(strings.Split(contextInput, ";"))
 
 	steps := []string{}
-	for index, fallback := range defaultOperationalSteps(preset, archetype) {
+	for index, fallback := range profile.DefaultOperationalSteps(preset, archetype) {
 		steps = append(steps, app.promptRequired(
 			reader,
 			fmt.Sprintf("Operational step %d", index+1),
@@ -507,12 +512,12 @@ func (app *App) collectScaffold(root string, seed Scaffold, profile string, arch
 	}
 	scaffold.OperationalSteps = steps
 
-	return prepareScaffold(root, profile, archetype, toolchain, preset, allowPlaceholders, scaffold)
+	return profile.PrepareScaffold(root, selectedProfile, archetype, toolchain, preset, allowPlaceholders, scaffold)
 }
 
-func serializeLanguageMap(values []LanguageMapEntry) string {
+func serializeLanguageMap(values []sharedkernel.LanguageMapEntry) string {
 	if len(values) == 0 {
-		values = defaultLanguageMap()
+		values = profile.DefaultLanguageMap()
 	}
 
 	items := make([]string, 0, len(values))
@@ -523,7 +528,7 @@ func serializeLanguageMap(values []LanguageMapEntry) string {
 	return strings.Join(items, ";")
 }
 
-func serializeBoundedContexts(fallback []BoundedContext, values []BoundedContext) string {
+func serializeBoundedContexts(fallback []sharedkernel.BoundedContext, values []sharedkernel.BoundedContext) string {
 	if len(values) == 0 {
 		values = fallback
 	}
@@ -550,7 +555,7 @@ func (app *App) profileFromWizard(root string, current string) string {
 	}
 
 	reader := bufio.NewReader(app.stdin)
-	profiles := AvailableProfiles()
+	profiles := profile.AvailableProfiles()
 
 	fmt.Fprintf(app.stdout, "Select a profile for %s:\n", filepath.Base(root))
 	for index, profile := range profiles {
@@ -580,7 +585,7 @@ func (app *App) profileFromWizard(root string, current string) string {
 
 func (app *App) archetypeFromWizard(root string, current string) string {
 	reader := bufio.NewReader(app.stdin)
-	fallback := firstNonEmpty(current, inferArchetype(root, ""))
+	fallback := firstNonEmpty(current, profile.InferArchetype(root, ""))
 	return app.promptRequired(
 		reader,
 		"Archetype (api|worker|library|cli|webapp|distributed|generic)",
@@ -588,11 +593,11 @@ func (app *App) archetypeFromWizard(root string, current string) string {
 	)
 }
 
-func (app *App) toolchainFromWizard(profile string, current string) string {
+func (app *App) toolchainFromWizard(profileName string, current string) string {
 	reader := bufio.NewReader(app.stdin)
 	fallback := current
-	if fallback == "" || fallback == toolchainAuto {
-		fallback = defaultToolchainForProfile(profile)
+	if fallback == "" || fallback == profile.ToolchainAuto {
+		fallback = profile.DefaultToolchainForProfile(profileName)
 	}
 	return app.promptRequired(
 		reader,
@@ -603,7 +608,12 @@ func (app *App) toolchainFromWizard(profile string, current string) string {
 
 func (app *App) presetFromWizard(current string) string {
 	reader := bufio.NewReader(app.stdin)
-	return app.promptRequired(reader, "Preset (strong|minimal)", firstNonEmpty(current, defaultPreset))
+	return app.promptRequired(reader, "Preset (strong|minimal)", firstNonEmpty(current, profile.DefaultPreset))
+}
+
+func fileExists(pathValue string) bool {
+	_, err := os.Stat(pathValue)
+	return err == nil
 }
 
 func (app *App) allowPlaceholdersFromWizard(current bool) bool {

@@ -1,19 +1,21 @@
-package multiagent
+package assets
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/profile"
 )
 
 func TestBundledProfilesShipDocsCIAndExampleCoverage(t *testing.T) {
-	for _, profile := range AvailableProfiles() {
-		paths, err := walkAssetPaths("profiles/" + profile.Name)
+	for _, availableProfile := range profile.AvailableProfiles() {
+		paths, err := WalkAssetPaths("profiles/" + availableProfile.Name)
 		if err != nil {
-			t.Fatalf("walkAssetPaths returned error: %v", err)
+			t.Fatalf("WalkAssetPaths returned error: %v", err)
 		}
 
-		expectedReadme := "profiles/" + profile.Name + "/README.md"
-		expectedSnippet := "profiles/" + profile.Name + "/ci-snippet.yml"
+		expectedReadme := "profiles/" + availableProfile.Name + "/README.md"
+		expectedSnippet := "profiles/" + availableProfile.Name + "/ci-snippet.yml"
 		foundReadme := false
 		foundSnippet := false
 		foundExampleSource := false
@@ -27,7 +29,7 @@ func TestBundledProfilesShipDocsCIAndExampleCoverage(t *testing.T) {
 				foundSnippet = true
 			}
 
-			relative := strings.TrimPrefix(assetPath, "profiles/"+profile.Name+"/")
+			relative := strings.TrimPrefix(assetPath, "profiles/"+availableProfile.Name+"/")
 			if !strings.HasPrefix(relative, "example/") {
 				continue
 			}
@@ -41,32 +43,32 @@ func TestBundledProfilesShipDocsCIAndExampleCoverage(t *testing.T) {
 		}
 
 		if !foundReadme {
-			t.Fatalf("profile %s is missing a README asset", profile.Name)
+			t.Fatalf("profile %s is missing a README asset", availableProfile.Name)
 		}
 		if !foundSnippet {
-			t.Fatalf("profile %s is missing a ci-snippet asset", profile.Name)
+			t.Fatalf("profile %s is missing a ci-snippet asset", availableProfile.Name)
 		}
 		if !foundExampleSource {
-			t.Fatalf("profile %s is missing an example source asset", profile.Name)
+			t.Fatalf("profile %s is missing an example source asset", availableProfile.Name)
 		}
 		if !foundExampleTest {
-			t.Fatalf("profile %s is missing an example test asset", profile.Name)
+			t.Fatalf("profile %s is missing an example test asset", availableProfile.Name)
 		}
 	}
 }
 
 func TestBundledAssetsDoNotReferenceDeprecatedTemplateRepository(t *testing.T) {
-	paths, err := walkAssetPaths("")
+	paths, err := WalkAssetPaths("")
 	if err != nil {
-		t.Fatalf("walkAssetPaths returned error: %v", err)
+		t.Fatalf("WalkAssetPaths returned error: %v", err)
 	}
 
 	deprecatedRepoName := strings.Join([]string{"template", "multiagent"}, "-")
 
 	for _, assetPath := range paths {
-		contents, readErr := readAsset(assetPath)
+		contents, readErr := ReadAsset(assetPath)
 		if readErr != nil {
-			t.Fatalf("readAsset returned error: %v", readErr)
+			t.Fatalf("ReadAsset returned error: %v", readErr)
 		}
 
 		if strings.Contains(contents, deprecatedRepoName) {

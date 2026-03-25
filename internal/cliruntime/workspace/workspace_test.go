@@ -1,4 +1,4 @@
-package multiagent
+package workspace
 
 import (
 	"encoding/json"
@@ -6,44 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/profile"
+	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/render"
+	"github.com/gabrielldn/gh-multiagent/internal/sharedkernel"
+	"github.com/gabrielldn/gh-multiagent/internal/testsupport"
 )
-
-var testVersion = VersionInfo{
-	Version:   "test",
-	Commit:    "test",
-	BuildDate: "test",
-}
-
-func sampleScaffold() Scaffold {
-	return Scaffold{
-		ProjectName:    "TrailOps",
-		ProductSummary: "a product for operating trails, checkpoints, and catalogs with explicit governance",
-		ProductGuardrails: []string{
-			"Preserve the integrity of published catalogs.",
-			"Avoid leaking credentials and sensitive data.",
-			"Deliver small and reversible changes.",
-			"Keep docs, tests, and runbooks aligned.",
-		},
-		SetupCommand: "make setup",
-		LintCommand:  "make lint",
-		TestCommand:  "make test",
-		BuildCommand: "make build",
-		LanguageMap: []LanguageMapEntry{
-			{Local: "trailhead", Canonical: "trail"},
-			{Local: "checkpoint", Canonical: "checkpoint"},
-		},
-		BoundedContexts: []BoundedContext{
-			{Name: "Catalog", Description: "ownership, regras e interfaces do catalogo de trilhas."},
-			{Name: "Issuance", Description: "ownership, regras e interfaces da emissao de jornadas."},
-		},
-		OperationalSteps: []string{
-			"Align the owning bounded context before coding.",
-			"Start with tests for the changed behavior.",
-			"Implement while respecting DDD, TDD, and ownership.",
-			"Run the canonical quality gates and gh multiagent doctor.",
-		},
-	}
-}
 
 func TestInitProjectAppliesStrongDefaultsForAPIBootstrap(t *testing.T) {
 	root := t.TempDir()
@@ -51,14 +19,14 @@ func TestInitProjectAppliesStrongDefaultsForAPIBootstrap(t *testing.T) {
 	err := InitProject(InitOptions{
 		Path:              root,
 		Profile:           "python",
-		Archetype:         archetypeAPI,
-		Preset:            defaultPreset,
+		Archetype:         profile.ArchetypeAPI,
+		Preset:            profile.DefaultPreset,
 		CustomizationMode: "flags",
-		Scaffold: Scaffold{
+		Scaffold: sharedkernel.Scaffold{
 			ProjectName:    "Atlas API",
 			ProductSummary: "an API for publishing catalogs with explicit governance",
 		},
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
@@ -86,7 +54,7 @@ func TestInitProjectAppliesStrongDefaultsForAPIBootstrap(t *testing.T) {
 		}
 	}
 
-	if placeholders := FindPlaceholders(agents); len(placeholders) > 0 {
+	if placeholders := render.FindPlaceholders(agents); len(placeholders) > 0 {
 		t.Fatalf("expected strong bootstrap without placeholders, got %v", placeholders)
 	}
 
@@ -95,13 +63,13 @@ func TestInitProjectAppliesStrongDefaultsForAPIBootstrap(t *testing.T) {
 		t.Fatalf("loadManifest returned error: %v", err)
 	}
 
-	if manifest.Archetype != archetypeAPI {
+	if manifest.Archetype != profile.ArchetypeAPI {
 		t.Fatalf("expected api archetype, got %s", manifest.Archetype)
 	}
-	if manifest.Toolchain != toolchainUV {
+	if manifest.Toolchain != profile.ToolchainUV {
 		t.Fatalf("expected uv toolchain, got %s", manifest.Toolchain)
 	}
-	if manifest.Preset != defaultPreset {
+	if manifest.Preset != profile.DefaultPreset {
 		t.Fatalf("expected strong preset, got %s", manifest.Preset)
 	}
 	if manifest.AllowPlaceholders {
@@ -123,11 +91,11 @@ func TestInitProjectDetectsTypeScriptBackstageDefaults(t *testing.T) {
 		Path:              root,
 		Profile:           "javascript",
 		CustomizationMode: "flags",
-		Scaffold: Scaffold{
+		Scaffold: sharedkernel.Scaffold{
 			ProjectName:    "Backstage IDP",
 			ProductSummary: "an internal developer platform built on Backstage",
 		},
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
@@ -140,10 +108,10 @@ func TestInitProjectDetectsTypeScriptBackstageDefaults(t *testing.T) {
 	if manifest.Profile != "typescript" {
 		t.Fatalf("expected canonical typescript profile, got %s", manifest.Profile)
 	}
-	if manifest.Toolchain != toolchainYarn {
+	if manifest.Toolchain != profile.ToolchainYarn {
 		t.Fatalf("expected yarn toolchain for backstage repo, got %s", manifest.Toolchain)
 	}
-	if manifest.Archetype != archetypeWebapp {
+	if manifest.Archetype != profile.ArchetypeWebapp {
 		t.Fatalf("expected webapp archetype for backstage repo, got %s", manifest.Archetype)
 	}
 
@@ -162,7 +130,7 @@ func TestInitProjectDetectsTypeScriptBackstageDefaults(t *testing.T) {
 		}
 	}
 
-	if placeholders := FindPlaceholders(agents); len(placeholders) > 0 {
+	if placeholders := render.FindPlaceholders(agents); len(placeholders) > 0 {
 		t.Fatalf("expected no placeholders in typescript bootstrap, got %v", placeholders)
 	}
 }
@@ -181,11 +149,11 @@ func TestInitProjectDetectsGoCLIDefaults(t *testing.T) {
 		Path:              root,
 		Profile:           "golang",
 		CustomizationMode: "flags",
-		Scaffold: Scaffold{
+		Scaffold: sharedkernel.Scaffold{
 			ProjectName:    "gh-multiagent",
 			ProductSummary: "a GitHub CLI extension for managing AGENTS.md-based governance",
 		},
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
@@ -198,10 +166,10 @@ func TestInitProjectDetectsGoCLIDefaults(t *testing.T) {
 	if manifest.Profile != "go" {
 		t.Fatalf("expected canonical go profile, got %s", manifest.Profile)
 	}
-	if manifest.Toolchain != toolchainGo {
+	if manifest.Toolchain != profile.ToolchainGo {
 		t.Fatalf("expected go toolchain, got %s", manifest.Toolchain)
 	}
-	if manifest.Archetype != archetypeCLI {
+	if manifest.Archetype != profile.ArchetypeCLI {
 		t.Fatalf("expected cli archetype for go repo, got %s", manifest.Archetype)
 	}
 
@@ -231,9 +199,9 @@ func TestInitProjectMaterializesMinimalWorkspace(t *testing.T) {
 		Path:              root,
 		Profile:           "python",
 		IncludeExample:    false,
-		Scaffold:          sampleScaffold(),
+		Scaffold:          testsupport.SampleScaffold(),
 		CustomizationMode: "flags",
-		Version:           testVersion,
+		Version:           testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
@@ -294,9 +262,9 @@ func TestSyncProjectRefreshesDerivedFilesFromAgents(t *testing.T) {
 	err := InitProject(InitOptions{
 		Path:              root,
 		Profile:           "python",
-		Scaffold:          sampleScaffold(),
+		Scaffold:          testsupport.SampleScaffold(),
 		CustomizationMode: "flags",
-		Version:           testVersion,
+		Version:           testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
@@ -316,7 +284,7 @@ func TestSyncProjectRefreshesDerivedFilesFromAgents(t *testing.T) {
 	if err := SyncProject(SyncOptions{
 		Path:    root,
 		Prune:   true,
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	}); err != nil {
 		t.Fatalf("SyncProject returned error: %v", err)
 	}
@@ -346,9 +314,9 @@ func TestUseProfilePrunesOldProfileExampleFiles(t *testing.T) {
 		Path:              root,
 		Profile:           "python",
 		IncludeExample:    true,
-		Scaffold:          sampleScaffold(),
+		Scaffold:          testsupport.SampleScaffold(),
 		CustomizationMode: "flags",
-		Version:           testVersion,
+		Version:           testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
@@ -364,7 +332,7 @@ func TestUseProfilePrunesOldProfileExampleFiles(t *testing.T) {
 		Profile:        "rust",
 		IncludeExample: &includeExample,
 		Prune:          true,
-		Version:        testVersion,
+		Version:        testsupport.TestVersion,
 	}); err != nil {
 		t.Fatalf("UseProfile returned error: %v", err)
 	}
@@ -383,7 +351,7 @@ func TestUseProfilePrunesOldProfileExampleFiles(t *testing.T) {
 	if manifest.Profile != "rust" {
 		t.Fatalf("expected rust profile after switch, got %s", manifest.Profile)
 	}
-	if manifest.Toolchain != toolchainCargo {
+	if manifest.Toolchain != profile.ToolchainCargo {
 		t.Fatalf("expected cargo toolchain after switch, got %s", manifest.Toolchain)
 	}
 
@@ -411,9 +379,9 @@ func TestUseProfileAcceptsJavaScriptAliasAndRefreshesToolchain(t *testing.T) {
 	if err := InitProject(InitOptions{
 		Path:              root,
 		Profile:           "python",
-		Scaffold:          sampleScaffold(),
+		Scaffold:          testsupport.SampleScaffold(),
 		CustomizationMode: "flags",
-		Version:           testVersion,
+		Version:           testsupport.TestVersion,
 	}); err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
 	}
@@ -426,7 +394,7 @@ func TestUseProfileAcceptsJavaScriptAliasAndRefreshesToolchain(t *testing.T) {
 		Path:    root,
 		Profile: "js",
 		Prune:   true,
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	}); err != nil {
 		t.Fatalf("UseProfile returned error: %v", err)
 	}
@@ -438,7 +406,7 @@ func TestUseProfileAcceptsJavaScriptAliasAndRefreshesToolchain(t *testing.T) {
 	if manifest.Profile != "typescript" {
 		t.Fatalf("expected canonical typescript profile, got %s", manifest.Profile)
 	}
-	if manifest.Toolchain != toolchainNPM {
+	if manifest.Toolchain != profile.ToolchainNPM {
 		t.Fatalf("expected npm toolchain after alias switch, got %s", manifest.Toolchain)
 	}
 
@@ -469,11 +437,11 @@ func TestUseProfilePreservesDetectedNodeToolchainForSameProfile(t *testing.T) {
 		Path:              root,
 		Profile:           "typescript",
 		CustomizationMode: "flags",
-		Scaffold: Scaffold{
+		Scaffold: sharedkernel.Scaffold{
 			ProjectName:    "Backstage IDP",
 			ProductSummary: "an internal developer platform built on Backstage",
 		},
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	}); err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
 	}
@@ -483,7 +451,7 @@ func TestUseProfilePreservesDetectedNodeToolchainForSameProfile(t *testing.T) {
 		Profile:        "typescript",
 		IncludeExample: &includeExample,
 		Prune:          true,
-		Version:        testVersion,
+		Version:        testsupport.TestVersion,
 	}); err != nil {
 		t.Fatalf("UseProfile returned error: %v", err)
 	}
@@ -492,7 +460,7 @@ func TestUseProfilePreservesDetectedNodeToolchainForSameProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadManifest returned error: %v", err)
 	}
-	if manifest.Toolchain != toolchainYarn {
+	if manifest.Toolchain != profile.ToolchainYarn {
 		t.Fatalf("expected yarn toolchain to be preserved, got %s", manifest.Toolchain)
 	}
 	if !manifest.IncludeExample {
@@ -509,9 +477,9 @@ func TestDoctorDetectsOutOfSyncManagedFiles(t *testing.T) {
 	err := InitProject(InitOptions{
 		Path:              root,
 		Profile:           "python",
-		Scaffold:          sampleScaffold(),
+		Scaffold:          testsupport.SampleScaffold(),
 		CustomizationMode: "flags",
-		Version:           testVersion,
+		Version:           testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
@@ -519,7 +487,7 @@ func TestDoctorDetectsOutOfSyncManagedFiles(t *testing.T) {
 
 	report, err := Doctor(SyncOptions{
 		Path:    root,
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("Doctor returned error: %v", err)
@@ -534,7 +502,7 @@ func TestDoctorDetectsOutOfSyncManagedFiles(t *testing.T) {
 
 	report, err = Doctor(SyncOptions{
 		Path:    root,
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("Doctor returned error: %v", err)
@@ -560,9 +528,9 @@ func TestDoctorDetectsManifestDefaultsDivergence(t *testing.T) {
 	err := InitProject(InitOptions{
 		Path:              root,
 		Profile:           "python",
-		Scaffold:          sampleScaffold(),
+		Scaffold:          testsupport.SampleScaffold(),
 		CustomizationMode: "flags",
-		Version:           testVersion,
+		Version:           testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
@@ -574,14 +542,14 @@ func TestDoctorDetectsManifestDefaultsDivergence(t *testing.T) {
 	}
 
 	manifest.Profile = "rust"
-	manifest.Toolchain = toolchainCargo
+	manifest.Toolchain = profile.ToolchainCargo
 	if err := saveManifest(root, manifest); err != nil {
 		t.Fatalf("saveManifest returned error: %v", err)
 	}
 
 	report, err := Doctor(SyncOptions{
 		Path:    root,
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("Doctor returned error: %v", err)
@@ -615,10 +583,10 @@ func TestSyncProjectMigratesManifestV1ToV2(t *testing.T) {
 	err := InitProject(InitOptions{
 		Path:              root,
 		Profile:           "rust",
-		Archetype:         archetypeCLI,
+		Archetype:         profile.ArchetypeCLI,
 		CustomizationMode: "flags",
-		Scaffold:          sampleScaffold(),
-		Version:           testVersion,
+		Scaffold:          testsupport.SampleScaffold(),
+		Version:           testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
@@ -649,7 +617,7 @@ func TestSyncProjectMigratesManifestV1ToV2(t *testing.T) {
 	if err := SyncProject(SyncOptions{
 		Path:    root,
 		Prune:   true,
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	}); err != nil {
 		t.Fatalf("SyncProject returned error: %v", err)
 	}
@@ -662,13 +630,13 @@ func TestSyncProjectMigratesManifestV1ToV2(t *testing.T) {
 	if migrated.SchemaVersion != schemaVersion {
 		t.Fatalf("expected migrated schema version %d, got %d", schemaVersion, migrated.SchemaVersion)
 	}
-	if migrated.Preset != defaultPreset {
-		t.Fatalf("expected migrated preset %s, got %s", defaultPreset, migrated.Preset)
+	if migrated.Preset != profile.DefaultPreset {
+		t.Fatalf("expected migrated preset %s, got %s", profile.DefaultPreset, migrated.Preset)
 	}
-	if migrated.Toolchain != toolchainCustom {
+	if migrated.Toolchain != profile.ToolchainCustom {
 		t.Fatalf("expected custom toolchain inferred from make commands, got %s", migrated.Toolchain)
 	}
-	if migrated.Archetype != archetypeCLI {
+	if migrated.Archetype != profile.ArchetypeCLI {
 		t.Fatalf("expected cli archetype inferred from AGENTS defaults, got %s", migrated.Archetype)
 	}
 }
@@ -679,16 +647,16 @@ func TestAllowPlaceholdersOptInKeepsDoctorGreen(t *testing.T) {
 	err := InitProject(InitOptions{
 		Path:              root,
 		Profile:           "python",
-		Archetype:         defaultArchetype,
-		Toolchain:         toolchainCustom,
-		Preset:            defaultPreset,
+		Archetype:         profile.DefaultArchetype,
+		Toolchain:         profile.ToolchainCustom,
+		Preset:            profile.DefaultPreset,
 		AllowPlaceholders: true,
 		CustomizationMode: "flags",
-		Scaffold: Scaffold{
+		Scaffold: sharedkernel.Scaffold{
 			ProjectName:    "Placeholder Ready",
 			ProductSummary: "a project that intentionally opted into placeholders",
 		},
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
@@ -704,7 +672,7 @@ func TestAllowPlaceholdersOptInKeepsDoctorGreen(t *testing.T) {
 
 	report, err := Doctor(SyncOptions{
 		Path:    root,
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("Doctor returned error: %v", err)
@@ -720,10 +688,10 @@ func TestDoctorFlagsPlaceholdersWhenNotAllowed(t *testing.T) {
 	err := InitProject(InitOptions{
 		Path:              root,
 		Profile:           "python",
-		Archetype:         archetypeAPI,
+		Archetype:         profile.ArchetypeAPI,
 		CustomizationMode: "flags",
-		Scaffold:          sampleScaffold(),
-		Version:           testVersion,
+		Scaffold:          testsupport.SampleScaffold(),
+		Version:           testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("InitProject returned error: %v", err)
@@ -741,7 +709,7 @@ func TestDoctorFlagsPlaceholdersWhenNotAllowed(t *testing.T) {
 
 	report, err := Doctor(SyncOptions{
 		Path:    root,
-		Version: testVersion,
+		Version: testsupport.TestVersion,
 	})
 	if err != nil {
 		t.Fatalf("Doctor returned error: %v", err)
@@ -758,5 +726,150 @@ func TestDoctorFlagsPlaceholdersWhenNotAllowed(t *testing.T) {
 	}
 	if !foundPlaceholderIssue {
 		t.Fatalf("expected placeholder_pending issue for AGENTS.md, got %#v", report.Issues)
+	}
+}
+
+func TestInitProjectRefusesToOverwriteUnmanagedCompatibilityFileWithoutForce(t *testing.T) {
+	root := t.TempDir()
+
+	if err := writeFile(filepath.Join(root, ".github/copilot-instructions.md"), "manual instructions\n"); err != nil {
+		t.Fatalf("writeFile returned error: %v", err)
+	}
+
+	err := InitProject(InitOptions{
+		Path:              root,
+		Profile:           "python",
+		Scaffold:          testsupport.SampleScaffold(),
+		CustomizationMode: "flags",
+		Version:           testsupport.TestVersion,
+	})
+	if err == nil {
+		t.Fatalf("expected InitProject to refuse overwriting unmanaged compatibility files")
+	}
+	if !strings.Contains(err.Error(), "refusing to overwrite unmanaged file") {
+		t.Fatalf("expected unmanaged file error, got %v", err)
+	}
+}
+
+func TestInitProjectOverwritesUnmanagedCompatibilityFileWithForce(t *testing.T) {
+	root := t.TempDir()
+
+	if err := writeFile(filepath.Join(root, ".github/copilot-instructions.md"), "manual instructions\n"); err != nil {
+		t.Fatalf("writeFile returned error: %v", err)
+	}
+
+	if err := InitProject(InitOptions{
+		Path:              root,
+		Profile:           "python",
+		Force:             true,
+		Scaffold:          testsupport.SampleScaffold(),
+		CustomizationMode: "flags",
+		Version:           testsupport.TestVersion,
+	}); err != nil {
+		t.Fatalf("InitProject returned error with force=true: %v", err)
+	}
+
+	contents, err := readFile(filepath.Join(root, ".github/copilot-instructions.md"))
+	if err != nil {
+		t.Fatalf("readFile returned error: %v", err)
+	}
+	if !strings.Contains(contents, "GitHub Copilot Repository Instructions") {
+		t.Fatalf("expected managed compatibility file to be regenerated, got %q", contents)
+	}
+}
+
+func TestManagedFilesMatchExpectedBytesAndManifestHashes(t *testing.T) {
+	root := t.TempDir()
+
+	if err := InitProject(InitOptions{
+		Path:              root,
+		Profile:           "python",
+		Scaffold:          testsupport.SampleScaffold(),
+		CustomizationMode: "flags",
+		Version:           testsupport.TestVersion,
+	}); err != nil {
+		t.Fatalf("InitProject returned error: %v", err)
+	}
+
+	manifest, err := loadManifest(root)
+	if err != nil {
+		t.Fatalf("loadManifest returned error: %v", err)
+	}
+
+	agents, err := readFile(filepath.Join(root, "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("readFile returned error: %v", err)
+	}
+
+	expectedFiles, err := deriveExpectedFiles(agents, manifest)
+	if err != nil {
+		t.Fatalf("deriveExpectedFiles returned error: %v", err)
+	}
+
+	expectedByPath := map[string]ExpectedFile{}
+	for _, file := range expectedFiles {
+		expectedByPath[file.Path] = file
+	}
+
+	for _, managedFile := range manifest.ManagedFiles {
+		expectedFile, ok := expectedByPath[managedFile.Path]
+		if !ok {
+			t.Fatalf("manifest tracked unexpected file %s", managedFile.Path)
+		}
+
+		actualContents, err := readFile(filepath.Join(root, filepath.FromSlash(managedFile.Path)))
+		if err != nil {
+			t.Fatalf("readFile returned error for %s: %v", managedFile.Path, err)
+		}
+		if actualContents != expectedFile.Content {
+			t.Fatalf("managed file %s does not match expected bytes", managedFile.Path)
+		}
+		if managedFile.SHA256 != render.HashContent(expectedFile.Content) {
+			t.Fatalf("managed file %s has stale manifest hash", managedFile.Path)
+		}
+	}
+}
+
+func TestSelfDogfoodWorkspaceIsDoctorCleanAndByteAligned(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("Getwd returned error: %v", err)
+	}
+	root := filepath.Clean(filepath.Join(wd, "..", "..", ".."))
+
+	report, err := Doctor(SyncOptions{
+		Path:    root,
+		Version: testsupport.TestVersion,
+	})
+	if err != nil {
+		t.Fatalf("Doctor returned error: %v", err)
+	}
+	if report.Status != "ok" {
+		t.Fatalf("expected self-dogfood doctor to be ok, got %#v", report)
+	}
+
+	manifest, err := loadManifest(root)
+	if err != nil {
+		t.Fatalf("loadManifest returned error: %v", err)
+	}
+
+	agents, err := readFile(filepath.Join(root, "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("readFile returned error: %v", err)
+	}
+
+	expectedFiles, err := deriveExpectedFiles(agents, manifest)
+	if err != nil {
+		t.Fatalf("deriveExpectedFiles returned error: %v", err)
+	}
+
+	for _, expectedFile := range expectedFiles {
+		actualContents, err := readFile(filepath.Join(root, filepath.FromSlash(expectedFile.Path)))
+		if err != nil {
+			t.Fatalf("readFile returned error for %s: %v", expectedFile.Path, err)
+		}
+		if actualContents != expectedFile.Content {
+			t.Fatalf("self-dogfood file %s drifted from rendered bytes", expectedFile.Path)
+		}
 	}
 }

@@ -1,4 +1,4 @@
-package multiagent
+package app
 
 import (
 	"flag"
@@ -6,6 +6,8 @@ import (
 	"io"
 	"sort"
 	"strings"
+
+	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/profile"
 )
 
 type helpFlag struct {
@@ -375,8 +377,8 @@ func renderRootManual() string {
 	builder.WriteString("    gh multiagent profile use typescript --include-example\n")
 	builder.WriteString("    gh multiagent doctor\n\n")
 	builder.WriteString("PROFILES AND DEFAULTS\n")
-	for _, profile := range AvailableProfiles() {
-		builder.WriteString(fmt.Sprintf("  - `%s`: %s Default toolchain: `%s`.\n", profile.Name, profile.Description, defaultToolchainForProfile(profile.Name)))
+	for _, availableProfile := range profile.AvailableProfiles() {
+		builder.WriteString(fmt.Sprintf("  - `%s`: %s Default toolchain: `%s`.\n", availableProfile.Name, availableProfile.Description, profile.DefaultToolchainForProfile(availableProfile.Name)))
 	}
 	builder.WriteString("  - `strong` is the default preset and enables the more opinionated baseline.\n")
 	builder.WriteString("  - `allow-placeholders=false` is the default. Placeholder content stays only\n")

@@ -1,17 +1,25 @@
-package multiagent
+package app
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gabrielldn/gh-multiagent/internal/testsupport"
 )
 
 func runAppForTest(args ...string) (int, string, string) {
+	return runAppWithInputForTest("", args...)
+}
+
+func runAppWithInputForTest(input string, args ...string) (int, string, string) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	app := NewApp(strings.NewReader(""), &stdout, &stderr, testVersion)
-	code := app.Run(args)
+	runtimeApp := NewApp(strings.NewReader(input), &stdout, &stderr, testsupport.TestVersion)
+	code := runtimeApp.Run(args)
 
 	return code, stdout.String(), stderr.String()
 }
@@ -193,5 +201,81 @@ func TestProfileListUsesEnglishDescriptions(t *testing.T) {
 		if !strings.Contains(stdout, expected) {
 			t.Fatalf("expected profile list output to contain %q\nOutput:\n%s", expected, stdout)
 		}
+	}
+}
+
+func TestCLIVersionOutputsBuildMetadata(t *testing.T) {
+	code, stdout, stderr := runAppForTest("version")
+	if code != 0 {
+		t.Fatalf("expected exit code 0, got %d", code)
+	}
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+	if !strings.Contains(stdout, "gh-multiagent test (commit test, built test)") {
+		t.Fatalf("expected version output to include build metadata, got %q", stdout)
+	}
+}
+
+func TestCLIInitSyncDoctorAndProfileUseFlow(t *testing.T) {
+	root := t.TempDir()
+
+	code, stdout, stderr := runAppForTest(
+		"init",
+		"--path", root,
+		"--non-interactive",
+		"--profile", "go",
+		"--archetype", "cli",
+		"--toolchain", "go",
+		"--project-name", "Trail CLI",
+		"--product-summary", "a CLI for trail operations",
+	)
+	if code != 0 {
+		t.Fatalf("expected init exit code 0, got %d\nstderr:\n%s", code, stderr)
+	}
+	if !strings.Contains(stdout, "Initialized multi-agent layer with profile go.") {
+		t.Fatalf("expected init success message, got %q", stdout)
+	}
+	if stderr != "" {
+		t.Fatalf("expected empty stderr on init, got %q", stderr)
+	}
+
+	if _, err := os.Stat(filepath.Join(root, "AGENTS.md")); err != nil {
+		t.Fatalf("expected AGENTS.md to exist after init: %v", err)
+	}
+
+	code, stdout, stderr = runAppForTest("doctor", "--path", root)
+	if code != 0 {
+		t.Fatalf("expected doctor exit code 0, got %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	if !strings.Contains(stdout, "Workspace is aligned with AGENTS.md.") {
+		t.Fatalf("expected healthy doctor output, got %q", stdout)
+	}
+	if stderr != "" {
+		t.Fatalf("expected empty stderr on doctor, got %q", stderr)
+	}
+
+	code, stdout, stderr = runAppForTest("sync", "--path", root, "--prune")
+	if code != 0 {
+		t.Fatalf("expected sync exit code 0, got %d\nstderr:\n%s", code, stderr)
+	}
+	if !strings.Contains(stdout, "Synced multi-agent files from AGENTS.md.") {
+		t.Fatalf("expected sync success message, got %q", stdout)
+	}
+
+	code, stdout, stderr = runAppForTest("profile", "use", "rust", "--path", root)
+	if code != 0 {
+		t.Fatalf("expected profile use exit code 0, got %d\nstderr:\n%s", code, stderr)
+	}
+	if !strings.Contains(stdout, "Activated profile rust.") {
+		t.Fatalf("expected profile use success message, got %q", stdout)
+	}
+
+	code, stdout, stderr = runAppForTest("doctor", "--path", root, "--json")
+	if code != 0 {
+		t.Fatalf("expected doctor json exit code 0, got %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	if !strings.Contains(stdout, "\"status\": \"ok\"") {
+		t.Fatalf("expected doctor json to report ok, got %q", stdout)
 	}
 }

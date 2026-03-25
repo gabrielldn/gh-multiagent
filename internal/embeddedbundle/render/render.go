@@ -1,4 +1,4 @@
-package multiagent
+package render
 
 import (
 	"crypto/sha256"
@@ -10,59 +10,68 @@ import (
 	"sort"
 	"strings"
 	"text/template"
+
+	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/assets"
+	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/profile"
+	"github.com/gabrielldn/gh-multiagent/internal/sharedkernel"
 )
 
 var (
 	placeholderPattern = regexp.MustCompile(`\[[A-Z][A-Z0-9_]+\]`)
 )
 
-func normalizeScaffold(input Scaffold) Scaffold {
+const (
+	managedMarker = "agents-source-hash:"
+	profileMarker = "multiagent-profile-hash:"
+)
+
+func normalizeScaffold(input sharedkernel.Scaffold) sharedkernel.Scaffold {
 	output := input
 
-	output.Profile = normalizeProfile(output.Profile)
-	output.Preset = normalizePreset(output.Preset)
-	output.Archetype = normalizeArchetype(output.Archetype)
-	output.Toolchain = normalizeToolchain(output.Profile, output.Toolchain)
+	output.Profile = profile.NormalizeProfile(output.Profile)
+	output.Preset = profile.NormalizePreset(output.Preset)
+	output.Archetype = profile.NormalizeArchetype(output.Archetype)
+	output.Toolchain = profile.NormalizeToolchain(output.Profile, output.Toolchain)
 
 	if len(output.ProductGuardrails) == 0 {
-		output.ProductGuardrails = defaultGuardrails(output.Preset)
+		output.ProductGuardrails = profile.DefaultGuardrails(output.Preset)
 	}
 	if len(output.LanguageMap) == 0 {
-		output.LanguageMap = defaultLanguageMap()
+		output.LanguageMap = profile.DefaultLanguageMap()
 	}
 	if len(output.BoundedContexts) == 0 {
-		output.BoundedContexts = defaultBoundedContexts(output.Archetype)
+		output.BoundedContexts = profile.DefaultBoundedContexts(output.Archetype)
 	}
 	if len(output.OperationalSteps) == 0 {
-		output.OperationalSteps = defaultOperationalSteps(output.Preset, output.Archetype)
+		output.OperationalSteps = profile.DefaultOperationalSteps(output.Preset, output.Archetype)
 	}
 	if output.ReviewPolicy == "" {
-		output.ReviewPolicy = reviewPolicy(output.Preset)
+		output.ReviewPolicy = profile.ReviewPolicy(output.Preset)
 	}
 	if output.TestingPolicy == "" {
-		output.TestingPolicy = testingPolicy(output.Preset)
+		output.TestingPolicy = profile.TestingPolicy(output.Preset)
 	}
 	if output.SecurityPolicy == "" {
-		output.SecurityPolicy = securityPolicy(output.Preset)
+		output.SecurityPolicy = profile.SecurityPolicy(output.Preset)
 	}
 	if output.MicroservicesPolicy == "" {
-		output.MicroservicesPolicy = microservicesPolicy(output.Archetype)
+		output.MicroservicesPolicy = profile.MicroservicesPolicy(output.Archetype)
 	}
 	if output.FeatureFlagsPolicy == "" {
-		output.FeatureFlagsPolicy = featureFlagsPolicy(output.Archetype)
+		output.FeatureFlagsPolicy = profile.FeatureFlagsPolicy(output.Archetype)
 	}
 	if output.OpenAPIPolicy == "" {
-		output.OpenAPIPolicy = openAPIPolicy(output.Archetype)
+		output.OpenAPIPolicy = profile.OpenAPIPolicy(output.Archetype)
 	}
 	if output.CleanArchitecturePolicy == "" {
-		output.CleanArchitecturePolicy = cleanArchitecturePolicy(output.Archetype)
+		output.CleanArchitecturePolicy = profile.CleanArchitecturePolicy(output.Archetype)
 	}
 
 	return output
 }
 
-func RenderAgents(scaffold Scaffold) (string, error) {
-	source, err := readAsset("templates/AGENTS.md.tmpl")
+func RenderAgents(scaffold sharedkernel.Scaffold) (string, error) {
+	source, err := assets.ReadAsset("templates/AGENTS.md.tmpl")
 	if err != nil {
 		return "", err
 	}
@@ -99,7 +108,7 @@ func withFrontmatter(frontmatter, marker, body string) string {
 	return strings.TrimSpace(frontmatter) + "\n<!-- " + marker + " -->\n\n" + strings.TrimSpace(body) + "\n"
 }
 
-func extractSection(contents, title string) (string, error) {
+func ExtractSection(contents, title string) (string, error) {
 	lines := strings.Split(contents, "\n")
 	start := -1
 
@@ -137,7 +146,7 @@ func ExtractRequiredSections(contents string) (map[string]string, error) {
 
 	sections := map[string]string{}
 	for _, title := range requiredTitles {
-		body, err := extractSection(contents, title)
+		body, err := ExtractSection(contents, title)
 		if err != nil {
 			return nil, err
 		}
@@ -374,7 +383,7 @@ This file is derived from [AGENTS.md](../../AGENTS.md).
 	}, nil
 }
 
-func ParseGateCommands(section string) (GateCommands, error) {
+func ParseGateCommands(section string) (sharedkernel.GateCommands, error) {
 	lines := strings.Split(section, "\n")
 	bullets := []string{}
 
@@ -386,10 +395,10 @@ func ParseGateCommands(section string) (GateCommands, error) {
 	}
 
 	if len(bullets) < 4 {
-		return GateCommands{}, fmt.Errorf("quality gates section must expose setup, lint, test and build commands")
+		return sharedkernel.GateCommands{}, fmt.Errorf("quality gates section must expose setup, lint, test and build commands")
 	}
 
-	return GateCommands{
+	return sharedkernel.GateCommands{
 		Setup: bullets[0],
 		Lint:  bullets[1],
 		Test:  bullets[2],
@@ -397,8 +406,8 @@ func ParseGateCommands(section string) (GateCommands, error) {
 	}, nil
 }
 
-func renderProfileTemplate(templatePath string, manifest Manifest, commands GateCommands) (string, error) {
-	source, err := readAsset(templatePath)
+func renderProfileTemplate(templatePath string, manifest sharedkernel.Manifest, commands sharedkernel.GateCommands) (string, error) {
+	source, err := assets.ReadAsset(templatePath)
 	if err != nil {
 		return "", err
 	}
@@ -413,10 +422,10 @@ func renderProfileTemplate(templatePath string, manifest Manifest, commands Gate
 		"[TOOLCHAIN]":                 manifest.Toolchain,
 		"[PRESET]":                    manifest.Preset,
 		"[ALLOW_PLACEHOLDERS]":        map[bool]string{true: "yes", false: "no"}[manifest.AllowPlaceholders],
-		"[MICROSERVICES_POLICY]":      microservicesPolicy(manifest.Archetype),
-		"[FEATURE_FLAGS_POLICY]":      featureFlagsPolicy(manifest.Archetype),
-		"[OPENAPI_POLICY]":            openAPIPolicy(manifest.Archetype),
-		"[CLEAN_ARCHITECTURE_POLICY]": cleanArchitecturePolicy(manifest.Archetype),
+		"[MICROSERVICES_POLICY]":      profile.MicroservicesPolicy(manifest.Archetype),
+		"[FEATURE_FLAGS_POLICY]":      profile.FeatureFlagsPolicy(manifest.Archetype),
+		"[OPENAPI_POLICY]":            profile.OpenAPIPolicy(manifest.Archetype),
+		"[CLEAN_ARCHITECTURE_POLICY]": profile.CleanArchitecturePolicy(manifest.Archetype),
 	}
 
 	rendered := source
@@ -427,12 +436,12 @@ func renderProfileTemplate(templatePath string, manifest Manifest, commands Gate
 	return rendered, nil
 }
 
-func RenderProfileFiles(manifest Manifest, commands GateCommands) (map[string]string, error) {
-	if !IsSupportedProfile(manifest.Profile) {
+func RenderProfileFiles(manifest sharedkernel.Manifest, commands sharedkernel.GateCommands) (map[string]string, error) {
+	if !profile.IsSupportedProfile(manifest.Profile) {
 		return nil, fmt.Errorf("unsupported profile: %s", manifest.Profile)
 	}
 
-	profilePaths, err := walkAssetPaths("profiles/" + manifest.Profile)
+	profilePaths, err := assets.WalkAssetPaths("profiles/" + manifest.Profile)
 	if err != nil {
 		return nil, err
 	}
@@ -446,7 +455,7 @@ func RenderProfileFiles(manifest Manifest, commands GateCommands) (map[string]st
 			continue
 		}
 
-		contents, readErr := readAsset(assetPath)
+		contents, readErr := assets.ReadAsset(assetPath)
 		if readErr != nil {
 			return nil, readErr
 		}
@@ -457,7 +466,7 @@ func RenderProfileFiles(manifest Manifest, commands GateCommands) (map[string]st
 				return nil, renderErr
 			}
 
-			markerHash := BundleHash()[:12]
+			markerHash := assets.BundleHash()[:12]
 			if relative == "README.md" {
 				contents = withMarker(profileMarker+" "+markerHash, rendered)
 			} else {

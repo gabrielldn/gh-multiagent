@@ -1,4 +1,4 @@
-package multiagent
+package workspace
 
 import (
 	"encoding/json"
@@ -8,6 +8,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/profile"
+	"github.com/gabrielldn/gh-multiagent/internal/embeddedbundle/render"
+	"github.com/gabrielldn/gh-multiagent/internal/sharedkernel"
 )
 
 func requiredSectionTitles() []string {
@@ -32,7 +36,7 @@ type technicalDefaults struct {
 }
 
 func parseTechnicalDefaults(agents string) technicalDefaults {
-	section, err := extractSection(agents, "Defaults Tecnicos")
+	section, err := render.ExtractSection(agents, "Defaults Tecnicos")
 	if err != nil {
 		return technicalDefaults{}
 	}
@@ -43,7 +47,7 @@ func parseTechnicalDefaults(agents string) technicalDefaults {
 
 		switch {
 		case strings.HasPrefix(trimmed, "- `Profile`: `") && strings.HasSuffix(trimmed, "`"):
-			output.Profile = normalizeProfile(strings.TrimSuffix(strings.TrimPrefix(trimmed, "- `Profile`: `"), "`"))
+			output.Profile = profile.NormalizeProfile(strings.TrimSuffix(strings.TrimPrefix(trimmed, "- `Profile`: `"), "`"))
 		case strings.HasPrefix(trimmed, "- `Archetype`: `") && strings.HasSuffix(trimmed, "`"):
 			output.Archetype = strings.TrimSuffix(strings.TrimPrefix(trimmed, "- `Archetype`: `"), "`")
 		case strings.HasPrefix(trimmed, "- `Toolchain`: `") && strings.HasSuffix(trimmed, "`"):
@@ -60,19 +64,19 @@ func parseTechnicalDefaults(agents string) technicalDefaults {
 	return output
 }
 
-func Doctor(options SyncOptions) (DoctorReport, error) {
-	root, err := resolveRoot(options.Path)
+func Doctor(options SyncOptions) (sharedkernel.DoctorReport, error) {
+	root, err := ResolveRoot(options.Path)
 	if err != nil {
-		return DoctorReport{}, err
+		return sharedkernel.DoctorReport{}, err
 	}
 
-	report := DoctorReport{
+	report := sharedkernel.DoctorReport{
 		Status: "ok",
 		Root:   root,
 	}
 
 	if fileExists(filepath.Join(root, "AGENT.md")) {
-		report.Issues = append(report.Issues, Issue{
+		report.Issues = append(report.Issues, sharedkernel.Issue{
 			Code:     "legacy_agent_file",
 			Path:     "AGENT.md",
 			Message:  "Legacy AGENT.md file still exists. Use AGENTS.md as the only canonical file.",
@@ -83,7 +87,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 	agentsPath := filepath.Join(root, "AGENTS.md")
 	agents, err := readFile(agentsPath)
 	if err != nil {
-		report.Issues = append(report.Issues, Issue{
+		report.Issues = append(report.Issues, sharedkernel.Issue{
 			Code:     "missing_agents",
 			Path:     "AGENTS.md",
 			Message:  "AGENTS.md is missing.",
@@ -94,8 +98,8 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 	}
 
 	for _, title := range requiredSectionTitles() {
-		if _, extractErr := extractSection(agents, title); extractErr != nil {
-			report.Issues = append(report.Issues, Issue{
+		if _, extractErr := render.ExtractSection(agents, title); extractErr != nil {
+			report.Issues = append(report.Issues, sharedkernel.Issue{
 				Code:     "missing_section",
 				Path:     "AGENTS.md",
 				Message:  extractErr.Error(),
@@ -106,7 +110,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 
 	manifest, manifestErr := loadManifest(root)
 	if manifestErr != nil {
-		report.Issues = append(report.Issues, Issue{
+		report.Issues = append(report.Issues, sharedkernel.Issue{
 			Code:     "invalid_manifest",
 			Path:     ".multiagent/manifest.json",
 			Message:  manifestErr.Error(),
@@ -123,7 +127,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 
 	defaults := parseTechnicalDefaults(agents)
 	if defaults.Profile != "" && defaults.Profile != manifest.Profile {
-		report.Issues = append(report.Issues, Issue{
+		report.Issues = append(report.Issues, sharedkernel.Issue{
 			Code:     "manifest_profile_divergence",
 			Path:     ".multiagent/manifest.json",
 			Message:  fmt.Sprintf("Manifest profile is %q but AGENTS.md declares profile %q.", manifest.Profile, defaults.Profile),
@@ -131,7 +135,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 		})
 	}
 	if defaults.Archetype != "" && defaults.Archetype != manifest.Archetype {
-		report.Issues = append(report.Issues, Issue{
+		report.Issues = append(report.Issues, sharedkernel.Issue{
 			Code:     "manifest_archetype_divergence",
 			Path:     ".multiagent/manifest.json",
 			Message:  fmt.Sprintf("Manifest archetype is %q but AGENTS.md declares archetype %q.", manifest.Archetype, defaults.Archetype),
@@ -139,7 +143,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 		})
 	}
 	if defaults.Toolchain != "" && defaults.Toolchain != manifest.Toolchain {
-		report.Issues = append(report.Issues, Issue{
+		report.Issues = append(report.Issues, sharedkernel.Issue{
 			Code:     "manifest_toolchain_divergence",
 			Path:     ".multiagent/manifest.json",
 			Message:  fmt.Sprintf("Manifest toolchain is %q but AGENTS.md declares toolchain %q.", manifest.Toolchain, defaults.Toolchain),
@@ -147,7 +151,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 		})
 	}
 	if defaults.Preset != "" && defaults.Preset != manifest.Preset {
-		report.Issues = append(report.Issues, Issue{
+		report.Issues = append(report.Issues, sharedkernel.Issue{
 			Code:     "manifest_preset_divergence",
 			Path:     ".multiagent/manifest.json",
 			Message:  fmt.Sprintf("Manifest preset is %q but AGENTS.md declares preset %q.", manifest.Preset, defaults.Preset),
@@ -155,7 +159,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 		})
 	}
 	if defaults.AllowPlaceholders != nil && *defaults.AllowPlaceholders != manifest.AllowPlaceholders {
-		report.Issues = append(report.Issues, Issue{
+		report.Issues = append(report.Issues, sharedkernel.Issue{
 			Code:     "manifest_placeholder_divergence",
 			Path:     ".multiagent/manifest.json",
 			Message:  fmt.Sprintf("Manifest allowPlaceholders is %t but AGENTS.md declares %t.", manifest.AllowPlaceholders, *defaults.AllowPlaceholders),
@@ -164,8 +168,8 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 	}
 
 	if !manifest.AllowPlaceholders {
-		if placeholders := FindPlaceholders(agents); len(placeholders) > 0 {
-			report.Issues = append(report.Issues, Issue{
+		if placeholders := render.FindPlaceholders(agents); len(placeholders) > 0 {
+			report.Issues = append(report.Issues, sharedkernel.Issue{
 				Code:     "placeholder_pending",
 				Path:     "AGENTS.md",
 				Message:  fmt.Sprintf("Pending placeholders found: %s", strings.Join(placeholders, ", ")),
@@ -176,7 +180,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 
 	expected, err := deriveExpectedFiles(agents, manifest)
 	if err != nil {
-		report.Issues = append(report.Issues, Issue{
+		report.Issues = append(report.Issues, sharedkernel.Issue{
 			Code:     "render_error",
 			Path:     "AGENTS.md",
 			Message:  err.Error(),
@@ -196,7 +200,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 
 		expectedFile, shouldExist := expectedMap[file.Path]
 		if !shouldExist {
-			report.Issues = append(report.Issues, Issue{
+			report.Issues = append(report.Issues, sharedkernel.Issue{
 				Code:     "stale_managed_file",
 				Path:     file.Path,
 				Message:  "File is still tracked by the manifest but is no longer expected for the active profile or options.",
@@ -208,7 +212,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 		currentPath := filepath.Join(root, filepath.FromSlash(file.Path))
 		currentContents, readErr := readFile(currentPath)
 		if readErr != nil {
-			report.Issues = append(report.Issues, Issue{
+			report.Issues = append(report.Issues, sharedkernel.Issue{
 				Code:     "missing_managed_file",
 				Path:     file.Path,
 				Message:  "Managed file is missing from the workspace.",
@@ -217,8 +221,8 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 			continue
 		}
 
-		if HashContent(currentContents) != HashContent(expectedFile.Content) {
-			report.Issues = append(report.Issues, Issue{
+		if render.HashContent(currentContents) != render.HashContent(expectedFile.Content) {
+			report.Issues = append(report.Issues, sharedkernel.Issue{
 				Code:     "out_of_sync",
 				Path:     file.Path,
 				Message:  "Managed file differs from the expected content derived from AGENTS.md.",
@@ -227,8 +231,8 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 		}
 
 		if !manifest.AllowPlaceholders {
-			if placeholders := FindPlaceholders(currentContents); len(placeholders) > 0 {
-				report.Issues = append(report.Issues, Issue{
+			if placeholders := render.FindPlaceholders(currentContents); len(placeholders) > 0 {
+				report.Issues = append(report.Issues, sharedkernel.Issue{
 					Code:     "placeholder_pending",
 					Path:     file.Path,
 					Message:  fmt.Sprintf("Pending placeholders found: %s", strings.Join(placeholders, ", ")),
@@ -239,7 +243,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 
 		if file.Kind == "profile" || file.Kind == "profile-example" {
 			if manifest.Archetype == "" {
-				report.Issues = append(report.Issues, Issue{
+				report.Issues = append(report.Issues, sharedkernel.Issue{
 					Code:     "manifest_archetype_divergence",
 					Path:     ".multiagent/manifest.json",
 					Message:  "Manifest is missing the active archetype metadata.",
@@ -259,7 +263,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 		}
 
 		if !managed {
-			report.Issues = append(report.Issues, Issue{
+			report.Issues = append(report.Issues, sharedkernel.Issue{
 				Code:     "manifest_profile_divergence",
 				Path:     pathValue,
 				Message:  "Expected managed file is missing from the manifest.",
@@ -285,7 +289,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 				return nil
 			}
 
-			report.Issues = append(report.Issues, Issue{
+			report.Issues = append(report.Issues, sharedkernel.Issue{
 				Code:     "stale_profile_file",
 				Path:     normalized,
 				Message:  "File lives under the extension-owned .multiagent/profile area but is not expected for the active profile.",
@@ -309,7 +313,7 @@ func Doctor(options SyncOptions) (DoctorReport, error) {
 	return report, nil
 }
 
-func FormatDoctorReport(report DoctorReport, asJSON bool) (string, error) {
+func FormatDoctorReport(report sharedkernel.DoctorReport, asJSON bool) (string, error) {
 	if asJSON {
 		contents, err := json.MarshalIndent(report, "", "  ")
 		if err != nil {
@@ -344,7 +348,7 @@ func FormatDoctorReport(report DoctorReport, asJSON bool) (string, error) {
 	return builder.String(), nil
 }
 
-func DoctorExitCode(report DoctorReport) int {
+func DoctorExitCode(report sharedkernel.DoctorReport) int {
 	if report.Status == "ok" {
 		return 0
 	}

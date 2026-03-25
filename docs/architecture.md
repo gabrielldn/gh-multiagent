@@ -7,12 +7,18 @@ single repository.
 
 ## Main parts
 
-- The Go CLI runtime handles `init`, `sync`, `doctor`, and profile switching.
-- Embedded assets under `internal/multiagent/assets/` provide the canonical
-  `AGENTS.md` template, profile guides, CI snippets, and optional examples.
-- Rendering and validation logic translate `AGENTS.md` into the compatibility
-  files used by Claude, GitHub Copilot, Cursor, and the `.multiagent/`
-  manifest/profile area.
+- `internal/cliruntime/app` owns command parsing, help/man/version UX, and the
+  interactive bootstrap wizard.
+- `internal/cliruntime/workspace` owns repository I/O, manifest lifecycle,
+  materialization, pruning, and `doctor`.
+- `internal/embeddedbundle/assets` owns the embedded bundle filesystem and
+  bundle hashing.
+- `internal/embeddedbundle/profile` owns the profile catalog, aliases,
+  defaults, inferred toolchains/archetypes, and policy defaults.
+- `internal/embeddedbundle/render` owns `AGENTS.md` rendering, derived-file
+  rendering, profile-file rendering, placeholders, and content hashing.
+- `internal/sharedkernel` holds the shared value types that cross those
+  bounded contexts without owning orchestration.
 
 ## Output contract
 

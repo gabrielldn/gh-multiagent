@@ -1,13 +1,15 @@
-package multiagent
+package render
 
 import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/gabrielldn/gh-multiagent/internal/testsupport"
 )
 
 func TestRenderDerivedFilesIncludesManagedMetadata(t *testing.T) {
-	agents, err := RenderAgents(sampleScaffold())
+	agents, err := RenderAgents(testsupport.SampleScaffold())
 	if err != nil {
 		t.Fatalf("RenderAgents returned error: %v", err)
 	}

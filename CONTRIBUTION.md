@@ -10,13 +10,19 @@ Contributions are very welcome.
 - Run the local checks and refresh any generated or managed files before opening the PR.
 - Use the docs under `docs/` when you need the adoption flow, maintainer
   workflow, or architecture of the embedded bundle.
+- Keep ownership explicit:
+  `internal/cliruntime/*` for runtime orchestration,
+  `internal/embeddedbundle/*` for bundled policy/rendering concerns, and
+  `internal/sharedkernel` for shared value types only.
 
 ## Local validation
 
+- Start with tests before implementation when changing behavior.
 - Run `make setup`.
 - Run `make lint`.
 - Run `make test`.
 - Run `make build`.
+- Run `go run . doctor --json`.
 - If you changed CLI UX or generated output, install the extension locally and
   smoke-check `gh multiagent help`, `gh multiagent man`, or a local
   `init/sync/doctor` flow.

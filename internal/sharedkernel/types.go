@@ -1,4 +1,4 @@
-package multiagent
+package sharedkernel
 
 type VersionInfo struct {
 	Version   string
@@ -61,48 +61,11 @@ type Manifest struct {
 	ManagedFiles      []ManagedFile `json:"managedFiles"`
 }
 
-type InitOptions struct {
-	Path              string
-	Profile           string
-	Archetype         string
-	Toolchain         string
-	Preset            string
-	Force             bool
-	NonInteractive    bool
-	IncludeExample    bool
-	AllowPlaceholders bool
-	Scaffold          Scaffold
-	CustomizationMode string
-	Version           VersionInfo
-}
-
-type SyncOptions struct {
-	Path    string
-	Prune   bool
-	Force   bool
-	Version VersionInfo
-}
-
-type ProfileUseOptions struct {
-	Path           string
-	Profile        string
-	IncludeExample *bool
-	Force          bool
-	Prune          bool
-	Version        VersionInfo
-}
-
 type GateCommands struct {
 	Setup string
 	Lint  string
 	Test  string
 	Build string
-}
-
-type ExpectedFile struct {
-	Path    string
-	Kind    string
-	Content string
 }
 
 type Issue struct {

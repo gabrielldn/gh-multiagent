@@ -1,60 +1,63 @@
-package multiagent
+package profile
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/gabrielldn/gh-multiagent/internal/sharedkernel"
 )
 
 const (
-	defaultPreset        = "strong"
-	minimalPreset        = "minimal"
-	defaultArchetype     = "generic"
-	toolchainAuto        = "auto"
-	toolchainCustom      = "custom"
-	toolchainUV          = "uv"
-	toolchainCargo       = "cargo"
-	toolchainGo          = "go"
-	toolchainMaven       = "maven"
-	toolchainDotnet      = "dotnet"
-	toolchainNPM         = "npm"
-	toolchainPNPM        = "pnpm"
-	toolchainYarn        = "yarn"
-	toolchainBun         = "bun"
-	archetypeAPI         = "api"
-	archetypeWorker      = "worker"
-	archetypeLibrary     = "library"
-	archetypeCLI         = "cli"
-	archetypeWebapp      = "webapp"
-	archetypeDistributed = "distributed"
+	DefaultPreset        = "strong"
+	MinimalPreset        = "minimal"
+	DefaultArchetype     = "generic"
+	ToolchainAuto        = "auto"
+	ToolchainCustom      = "custom"
+	ToolchainUV          = "uv"
+	ToolchainCargo       = "cargo"
+	ToolchainGo          = "go"
+	ToolchainMaven       = "maven"
+	ToolchainDotnet      = "dotnet"
+	ToolchainNPM         = "npm"
+	ToolchainPNPM        = "pnpm"
+	ToolchainYarn        = "yarn"
+	ToolchainBun         = "bun"
+	ArchetypeAPI         = "api"
+	ArchetypeWorker      = "worker"
+	ArchetypeLibrary     = "library"
+	ArchetypeCLI         = "cli"
+	ArchetypeWebapp      = "webapp"
+	ArchetypeDistributed = "distributed"
 )
 
 var (
 	supportedArchetypes = []string{
-		archetypeAPI,
-		archetypeWorker,
-		archetypeLibrary,
-		archetypeCLI,
-		archetypeWebapp,
-		archetypeDistributed,
-		defaultArchetype,
+		ArchetypeAPI,
+		ArchetypeWorker,
+		ArchetypeLibrary,
+		ArchetypeCLI,
+		ArchetypeWebapp,
+		ArchetypeDistributed,
+		DefaultArchetype,
 	}
 	supportedToolchains = []string{
-		toolchainAuto,
-		toolchainNPM,
-		toolchainPNPM,
-		toolchainYarn,
-		toolchainBun,
-		toolchainUV,
-		toolchainCargo,
-		toolchainGo,
-		toolchainMaven,
-		toolchainDotnet,
-		toolchainCustom,
+		ToolchainAuto,
+		ToolchainNPM,
+		ToolchainPNPM,
+		ToolchainYarn,
+		ToolchainBun,
+		ToolchainUV,
+		ToolchainCargo,
+		ToolchainGo,
+		ToolchainMaven,
+		ToolchainDotnet,
+		ToolchainCustom,
 	}
-	supportedPresets = []string{defaultPreset, minimalPreset}
+	supportedPresets = []string{DefaultPreset, MinimalPreset}
 )
 
 func IsSupportedArchetype(value string) bool {
@@ -87,50 +90,50 @@ func IsSupportedPreset(value string) bool {
 	return false
 }
 
-func normalizePreset(value string) string {
+func NormalizePreset(value string) string {
 	if !IsSupportedPreset(value) {
-		return defaultPreset
+		return DefaultPreset
 	}
 
 	return value
 }
 
-func normalizeArchetype(value string) string {
+func NormalizeArchetype(value string) string {
 	if !IsSupportedArchetype(value) {
-		return defaultArchetype
+		return DefaultArchetype
 	}
 
 	return value
 }
 
-func normalizeToolchain(profile string, value string) string {
-	profile = normalizeProfile(profile)
-	if value == "" || value == toolchainAuto {
-		return defaultToolchainForProfile(profile)
+func NormalizeToolchain(profile string, value string) string {
+	profile = NormalizeProfile(profile)
+	if value == "" || value == ToolchainAuto {
+		return DefaultToolchainForProfile(profile)
 	}
 	if !IsSupportedToolchain(value) {
-		return toolchainCustom
+		return ToolchainCustom
 	}
 
 	return value
 }
 
-func defaultToolchainForProfile(profile string) string {
-	switch normalizeProfile(profile) {
+func DefaultToolchainForProfile(profile string) string {
+	switch NormalizeProfile(profile) {
 	case "python":
-		return toolchainUV
+		return ToolchainUV
 	case "rust":
-		return toolchainCargo
+		return ToolchainCargo
 	case "go":
-		return toolchainGo
+		return ToolchainGo
 	case "java":
-		return toolchainMaven
+		return ToolchainMaven
 	case "csharp":
-		return toolchainDotnet
+		return ToolchainDotnet
 	case "typescript":
-		return toolchainNPM
+		return ToolchainNPM
 	default:
-		return toolchainCustom
+		return ToolchainCustom
 	}
 }
 
@@ -201,7 +204,7 @@ func packageJSONLooksLikeLibrary(metadata packageJSONMetadata) bool {
 	return len(metadata.Exports) > 0 || strings.TrimSpace(metadata.Main) != "" || strings.TrimSpace(metadata.Types) != ""
 }
 
-func inferProfile(root string) string {
+func InferProfile(root string) string {
 	candidates := map[string]bool{}
 
 	if fileExists(filepath.Join(root, "pyproject.toml")) {
@@ -250,9 +253,9 @@ func repositoryLooksLikeNode(root string) bool {
 	)
 }
 
-func inferToolchain(root string, profile string, agents string) (string, error) {
-	profile = normalizeProfile(profile)
-	if commands, ok := parseGateCommandsIfPresent(agents); ok {
+func InferToolchain(root string, profile string, agents string) (string, error) {
+	profile = NormalizeProfile(profile)
+	if commands, ok := ParseGateCommandsIfPresent(agents); ok {
 		if inferred := inferToolchainFromCommands(commands); inferred != "" {
 			return inferred, nil
 		}
@@ -261,32 +264,32 @@ func inferToolchain(root string, profile string, agents string) (string, error) 
 	switch profile {
 	case "python":
 		if fileExists(filepath.Join(root, "uv.lock")) {
-			return toolchainUV, nil
+			return ToolchainUV, nil
 		}
 		if fileExists(filepath.Join(root, "poetry.lock")) || fileExists(filepath.Join(root, "requirements.txt")) {
-			return toolchainCustom, nil
+			return ToolchainCustom, nil
 		}
 		if fileExists(filepath.Join(root, "pyproject.toml")) {
 			contents, err := readFile(filepath.Join(root, "pyproject.toml"))
 			if err == nil && strings.Contains(contents, "[tool.uv") {
-				return toolchainUV, nil
+				return ToolchainUV, nil
 			}
 		}
 	case "rust":
 		if fileExists(filepath.Join(root, "Cargo.toml")) {
-			return toolchainCargo, nil
+			return ToolchainCargo, nil
 		}
 	case "go":
 		if fileExists(filepath.Join(root, "go.mod")) {
-			return toolchainGo, nil
+			return ToolchainGo, nil
 		}
 	case "java":
 		if fileExists(filepath.Join(root, "pom.xml")) || fileExists(filepath.Join(root, "mvnw")) {
-			return toolchainMaven, nil
+			return ToolchainMaven, nil
 		}
 	case "csharp":
 		if hasGlob(root, "*.sln") || hasGlob(root, "*.csproj") {
-			return toolchainDotnet, nil
+			return ToolchainDotnet, nil
 		}
 	case "typescript":
 		return inferNodeToolchain(root)
@@ -295,7 +298,7 @@ func inferToolchain(root string, profile string, agents string) (string, error) 
 	return "", nil
 }
 
-func inferToolchainFromCommands(commands GateCommands) string {
+func inferToolchainFromCommands(commands sharedkernel.GateCommands) string {
 	joined := strings.ToLower(strings.Join([]string{
 		commands.Setup,
 		commands.Lint,
@@ -305,25 +308,25 @@ func inferToolchainFromCommands(commands GateCommands) string {
 
 	switch {
 	case strings.Contains(joined, "pnpm "):
-		return toolchainPNPM
+		return ToolchainPNPM
 	case strings.Contains(joined, "yarn "):
-		return toolchainYarn
+		return ToolchainYarn
 	case strings.Contains(joined, "bun "):
-		return toolchainBun
+		return ToolchainBun
 	case strings.Contains(joined, "npm "):
-		return toolchainNPM
+		return ToolchainNPM
 	case strings.Contains(joined, "uv "):
-		return toolchainUV
+		return ToolchainUV
 	case strings.Contains(joined, "cargo "):
-		return toolchainCargo
+		return ToolchainCargo
 	case strings.Contains(joined, "go "):
-		return toolchainGo
+		return ToolchainGo
 	case strings.Contains(joined, "mvnw") || strings.Contains(joined, "mvn "):
-		return toolchainMaven
+		return ToolchainMaven
 	case strings.Contains(joined, "dotnet "):
-		return toolchainDotnet
+		return ToolchainDotnet
 	default:
-		return toolchainCustom
+		return ToolchainCustom
 	}
 }
 
@@ -335,7 +338,7 @@ func inferNodeToolchain(root string) (string, error) {
 	}
 
 	if fileExists(filepath.Join(root, "backstage.json")) {
-		return toolchainYarn, nil
+		return ToolchainYarn, nil
 	}
 
 	lockfiles := detectNodeLockfiles(root)
@@ -350,29 +353,29 @@ func inferNodeToolchain(root string) (string, error) {
 		return lockfiles[0], nil
 	}
 
-	return toolchainNPM, nil
+	return ToolchainNPM, nil
 }
 
 func detectNodeLockfiles(root string) []string {
 	lockfiles := []string{}
 
 	if hasAnyFile(root, "bun.lock", "bun.lockb") {
-		lockfiles = append(lockfiles, toolchainBun)
+		lockfiles = append(lockfiles, ToolchainBun)
 	}
 	if fileExists(filepath.Join(root, "pnpm-lock.yaml")) {
-		lockfiles = append(lockfiles, toolchainPNPM)
+		lockfiles = append(lockfiles, ToolchainPNPM)
 	}
 	if fileExists(filepath.Join(root, "yarn.lock")) {
-		lockfiles = append(lockfiles, toolchainYarn)
+		lockfiles = append(lockfiles, ToolchainYarn)
 	}
 	if fileExists(filepath.Join(root, "package-lock.json")) {
-		lockfiles = append(lockfiles, toolchainNPM)
+		lockfiles = append(lockfiles, ToolchainNPM)
 	}
 
 	return lockfiles
 }
 
-func inferArchetype(root string, agents string) string {
+func InferArchetype(root string, agents string) string {
 	if strings.TrimSpace(agents) != "" {
 		if section, err := extractSection(agents, "Defaults Tecnicos"); err == nil {
 			for _, line := range strings.Split(section, "\n") {
@@ -392,13 +395,13 @@ func inferArchetype(root string, agents string) string {
 	}
 
 	if repositoryLooksLikeAPI(root) {
-		return archetypeAPI
+		return ArchetypeAPI
 	}
 	if repositoryLooksLikeGoCLI(root) {
-		return archetypeCLI
+		return ArchetypeCLI
 	}
 
-	return defaultArchetype
+	return DefaultArchetype
 }
 
 func repositoryLooksLikeAPI(root string) bool {
@@ -450,16 +453,16 @@ func inferNodeArchetype(root string) string {
 	}
 
 	if repositoryLooksLikeNodeWebapp(root) {
-		return archetypeWebapp
+		return ArchetypeWebapp
 	}
 	if repositoryLooksLikeAPI(root) {
-		return archetypeAPI
+		return ArchetypeAPI
 	}
 	if repositoryLooksLikeNodeCLI(root) {
-		return archetypeCLI
+		return ArchetypeCLI
 	}
 	if repositoryLooksLikeNodeLibrary(root) {
-		return archetypeLibrary
+		return ArchetypeLibrary
 	}
 
 	return ""
@@ -604,96 +607,96 @@ func hasGlob(root string, pattern string) bool {
 	return err == nil && len(matches) > 0
 }
 
-func parseGateCommandsIfPresent(agents string) (GateCommands, bool) {
+func ParseGateCommandsIfPresent(agents string) (sharedkernel.GateCommands, bool) {
 	if strings.TrimSpace(agents) == "" {
-		return GateCommands{}, false
+		return sharedkernel.GateCommands{}, false
 	}
 
-	sections, err := ExtractRequiredSections(agents)
+	section, err := extractSection(agents, "Quality Gates")
 	if err != nil {
-		return GateCommands{}, false
+		return sharedkernel.GateCommands{}, false
 	}
 
-	commands, err := ParseGateCommands(sections["Quality Gates"])
+	commands, err := parseGateCommands(section)
 	if err != nil {
-		return GateCommands{}, false
+		return sharedkernel.GateCommands{}, false
 	}
 
 	return commands, true
 }
 
-func defaultGateCommands(profile string, toolchain string) (GateCommands, bool) {
-	switch normalizeToolchain(profile, toolchain) {
-	case toolchainNPM:
-		return GateCommands{
+func DefaultGateCommands(profile string, toolchain string) (sharedkernel.GateCommands, bool) {
+	switch NormalizeToolchain(profile, toolchain) {
+	case ToolchainNPM:
+		return sharedkernel.GateCommands{
 			Setup: "npm install",
 			Lint:  "npm run lint",
 			Test:  "npm test",
 			Build: "npm run build",
 		}, true
-	case toolchainPNPM:
-		return GateCommands{
+	case ToolchainPNPM:
+		return sharedkernel.GateCommands{
 			Setup: "pnpm install",
 			Lint:  "pnpm lint",
 			Test:  "pnpm test",
 			Build: "pnpm build",
 		}, true
-	case toolchainYarn:
-		return GateCommands{
+	case ToolchainYarn:
+		return sharedkernel.GateCommands{
 			Setup: "yarn install",
 			Lint:  "yarn lint",
 			Test:  "yarn test",
 			Build: "yarn build",
 		}, true
-	case toolchainBun:
-		return GateCommands{
+	case ToolchainBun:
+		return sharedkernel.GateCommands{
 			Setup: "bun install",
 			Lint:  "bun run lint",
 			Test:  "bun test",
 			Build: "bun run build",
 		}, true
-	case toolchainUV:
-		return GateCommands{
+	case ToolchainUV:
+		return sharedkernel.GateCommands{
 			Setup: "uv sync",
 			Lint:  "uv run ruff check .",
 			Test:  "uv run pytest",
 			Build: "uv run python -m compileall src tests",
 		}, true
-	case toolchainCargo:
-		return GateCommands{
+	case ToolchainCargo:
+		return sharedkernel.GateCommands{
 			Setup: "cargo fetch",
 			Lint:  "cargo fmt --check && cargo clippy --all-targets --all-features -- -D warnings",
 			Test:  "cargo test --all-features",
 			Build: "cargo build --all-features",
 		}, true
-	case toolchainGo:
-		return GateCommands{
+	case ToolchainGo:
+		return sharedkernel.GateCommands{
 			Setup: "go mod download",
 			Lint:  "go vet ./...",
 			Test:  "go test ./...",
 			Build: "go build ./...",
 		}, true
-	case toolchainMaven:
-		return GateCommands{
+	case ToolchainMaven:
+		return sharedkernel.GateCommands{
 			Setup: "./mvnw -q -DskipTests dependency:go-offline",
 			Lint:  "./mvnw -q spotless:check",
 			Test:  "./mvnw -q verify",
 			Build: "./mvnw -q -DskipTests package",
 		}, true
-	case toolchainDotnet:
-		return GateCommands{
+	case ToolchainDotnet:
+		return sharedkernel.GateCommands{
 			Setup: "dotnet restore",
 			Lint:  "dotnet format --verify-no-changes",
 			Test:  "dotnet test --no-restore",
 			Build: "dotnet build --no-restore",
 		}, true
 	default:
-		return GateCommands{}, false
+		return sharedkernel.GateCommands{}, false
 	}
 }
 
-func placeholderGateCommands() GateCommands {
-	return GateCommands{
+func PlaceholderGateCommands() sharedkernel.GateCommands {
+	return sharedkernel.GateCommands{
 		Setup: "[SETUP_COMMAND]",
 		Lint:  "[LINT_COMMAND]",
 		Test:  "[TEST_COMMAND]",
@@ -701,9 +704,9 @@ func placeholderGateCommands() GateCommands {
 	}
 }
 
-func resolveGateCommands(root string, profile string, toolchain string, scaffold Scaffold, allowPlaceholders bool) (GateCommands, error) {
-	recommended, hasRecommended := defaultGateCommands(profile, toolchain)
-	commands := GateCommands{
+func resolveGateCommands(root string, profile string, toolchain string, scaffold sharedkernel.Scaffold, allowPlaceholders bool) (sharedkernel.GateCommands, error) {
+	recommended, hasRecommended := DefaultGateCommands(profile, toolchain)
+	commands := sharedkernel.GateCommands{
 		Setup: firstNonEmpty(strings.TrimSpace(scaffold.SetupCommand), recommended.Setup),
 		Lint:  firstNonEmpty(strings.TrimSpace(scaffold.LintCommand), recommended.Lint),
 		Test:  firstNonEmpty(strings.TrimSpace(scaffold.TestCommand), recommended.Test),
@@ -715,7 +718,7 @@ func resolveGateCommands(root string, profile string, toolchain string, scaffold
 	}
 
 	if allowPlaceholders {
-		placeholders := placeholderGateCommands()
+		placeholders := PlaceholderGateCommands()
 		commands.Setup = firstNonEmpty(commands.Setup, placeholders.Setup)
 		commands.Lint = firstNonEmpty(commands.Lint, placeholders.Lint)
 		commands.Test = firstNonEmpty(commands.Test, placeholders.Test)
@@ -727,10 +730,10 @@ func resolveGateCommands(root string, profile string, toolchain string, scaffold
 		return commands, nil
 	}
 
-	return GateCommands{}, newMissingToolchainError(root, profile)
+	return sharedkernel.GateCommands{}, NewMissingToolchainError(root, profile)
 }
 
-func newMissingToolchainError(root string, profile string) error {
+func NewMissingToolchainError(root string, profile string) error {
 	return &toolchainResolutionError{
 		root:    root,
 		profile: profile,
@@ -751,8 +754,8 @@ func (err *toolchainResolutionError) Error() string {
 	return "unable to determine canonical quality gates; pass --toolchain <name> or rerun with --allow-placeholders"
 }
 
-func defaultGuardrails(preset string) []string {
-	if normalizePreset(preset) == minimalPreset {
+func DefaultGuardrails(preset string) []string {
+	if NormalizePreset(preset) == MinimalPreset {
 		return []string{
 			"Preserve external contracts, ownership, and observable behavior before optimizing for speed.",
 			"Protect secrets and sensitive data with the least privilege necessary.",
@@ -769,36 +772,36 @@ func defaultGuardrails(preset string) []string {
 	}
 }
 
-func defaultLanguageMap() []LanguageMapEntry {
-	return []LanguageMapEntry{
+func DefaultLanguageMap() []sharedkernel.LanguageMapEntry {
+	return []sharedkernel.LanguageMapEntry{
 		{Local: "catalogue", Canonical: "catalog"},
 		{Local: "organisation", Canonical: "organization"},
 		{Local: "workflow", Canonical: "flow"},
 	}
 }
 
-func defaultBoundedContexts(archetype string) []BoundedContext {
-	switch normalizeArchetype(archetype) {
-	case archetypeAPI:
-		return []BoundedContext{
+func DefaultBoundedContexts(archetype string) []sharedkernel.BoundedContext {
+	switch NormalizeArchetype(archetype) {
+	case ArchetypeAPI:
+		return []sharedkernel.BoundedContext{
 			{Name: "Application", Description: "ownership, HTTP/API contracts, use-case orchestration, and inbound adapters."},
 			{Name: "Domain", Description: "ownership, business rules, entities, value objects, and core policies."},
 		}
-	case archetypeDistributed:
-		return []BoundedContext{
+	case ArchetypeDistributed:
+		return []sharedkernel.BoundedContext{
 			{Name: "Core Domain", Description: "ownership, business rules, and contracts of the primary context."},
 			{Name: "Platform Integration", Description: "ownership, events, messaging, external integrations, and operational policies."},
 		}
 	default:
-		return []BoundedContext{
+		return []sharedkernel.BoundedContext{
 			{Name: "Core", Description: "ownership, rules, and interfaces of the primary product context."},
 			{Name: "Enablement", Description: "ownership, integrations, operational support, and cross-cutting capabilities."},
 		}
 	}
 }
 
-func defaultOperationalSteps(preset string, archetype string) []string {
-	if normalizePreset(preset) == minimalPreset {
+func DefaultOperationalSteps(preset string, archetype string) []string {
+	if NormalizePreset(preset) == MinimalPreset {
 		return []string{
 			"Align the goal, owning bounded context, and acceptance criteria before implementation.",
 			"Start with the tests closest to the behavior being changed.",
@@ -814,85 +817,85 @@ func defaultOperationalSteps(preset string, archetype string) []string {
 		"Run the canonical Quality Gates, `gh multiagent doctor`, and finish with self-review before requesting code review.",
 	}
 
-	if normalizeArchetype(archetype) == archetypeDistributed {
+	if NormalizeArchetype(archetype) == ArchetypeDistributed {
 		steps[0] = "Align the goal, impact, owning bounded context, rollout plan, service-to-service contracts, and acceptance criteria before implementation."
 	}
 
 	return steps
 }
 
-func reviewPolicy(preset string) string {
-	if normalizePreset(preset) == minimalPreset {
+func ReviewPolicy(preset string) string {
+	if NormalizePreset(preset) == MinimalPreset {
 		return "`Code Review` is required for risky changes, external contracts, or cross-cutting impact. Record self-review notes and residual risks before approval."
 	}
 
 	return "`Code Review` is mandatory. Every change must go through explicit self-review, a risk checklist, and review with subagents when the impact is cross-cutting, security-sensitive, architectural, or multi-context."
 }
 
-func testingPolicy(preset string) string {
-	if normalizePreset(preset) == minimalPreset {
+func TestingPolicy(preset string) string {
+	if NormalizePreset(preset) == MinimalPreset {
 		return "`Unit tests` remain mandatory. `Integration tests` are required whenever I/O, serialization, or service/database contracts are involved; `E2E` stays reserved for smoke coverage of the most critical flows."
 	}
 
 	return "`Unit tests` and `integration tests` are mandatory by default. `E2E` should exist only as smoke coverage for critical journeys, avoiding slow and brittle suites as the first line of defense."
 }
 
-func securityPolicy(preset string) string {
-	if normalizePreset(preset) == minimalPreset {
+func SecurityPolicy(preset string) string {
+	if NormalizePreset(preset) == MinimalPreset {
 		return "Adopt `shift-left security` as the baseline: secrets scanning, dependency review, and validation of sensitive configuration before merge."
 	}
 
 	return "Adopt `shift-left security` as the baseline: secrets scanning, `SAST`, `SCA`, dependency review, and threat modeling for sensitive changes, exposed contracts, or new attack surfaces."
 }
 
-func microservicesPolicy(archetype string) string {
-	if normalizeArchetype(archetype) == archetypeDistributed {
+func MicroservicesPolicy(archetype string) string {
+	if NormalizeArchetype(archetype) == ArchetypeDistributed {
 		return "Because this workspace operates in `distributed`, `microservices` are part of the default guidance, but only with stable bounded contexts, versioned contracts, observability, and safe rollout."
 	}
 
 	return "The default strategy is `monolith first`: do not adopt `microservices` prematurely. Extract services only when the bounded context is stable and the operational cost is justified."
 }
 
-func featureFlagsPolicy(archetype string) string {
-	switch normalizeArchetype(archetype) {
-	case archetypeAPI, archetypeWebapp, archetypeDistributed:
+func FeatureFlagsPolicy(archetype string) string {
+	switch NormalizeArchetype(archetype) {
+	case ArchetypeAPI, ArchetypeWebapp, ArchetypeDistributed:
 		return "`Feature Flags` are part of the default guidance for this archetype to support progressive rollout, risk mitigation, and fast shutdown of new capabilities."
-	case archetypeWorker:
+	case ArchetypeWorker:
 		return "`Feature Flags` are optional in this archetype and should be used only when they help rollout, rollback, or controlled experimentation."
 	default:
 		return "`Feature Flags` are not part of the default guidance in this archetype. Avoid adding them without a clear operational need."
 	}
 }
 
-func openAPIPolicy(archetype string) string {
-	if normalizeArchetype(archetype) == archetypeAPI {
+func OpenAPIPolicy(archetype string) string {
+	if NormalizeArchetype(archetype) == ArchetypeAPI {
 		return "`Swagger/OpenAPI` and `living documentation` are part of the default guidance: HTTP contracts should stay versioned, validated, and aligned with the published implementation."
 	}
 
 	return "`Swagger/OpenAPI` is not a default outside APIs. Document contracts only when a real HTTP or external surface exists."
 }
 
-func cleanArchitecturePolicy(archetype string) string {
-	switch normalizeArchetype(archetype) {
-	case archetypeAPI, archetypeWebapp, archetypeDistributed, archetypeLibrary:
+func CleanArchitecturePolicy(archetype string) string {
+	switch NormalizeArchetype(archetype) {
+	case ArchetypeAPI, ArchetypeWebapp, ArchetypeDistributed, ArchetypeLibrary:
 		return "`Clean Architecture` is part of the default guidance in this archetype to keep domain rules protected from infrastructure and to support testing and evolution."
 	default:
 		return "`Clean Architecture` is optional in this archetype. Adopt it only when it reduces coupling or clarifies boundaries, not as bureaucracy."
 	}
 }
 
-func prepareScaffold(root string, profile string, archetype string, toolchain string, preset string, allowPlaceholders bool, scaffold Scaffold) (Scaffold, error) {
-	profile = normalizeProfile(profile)
+func PrepareScaffold(root string, profile string, archetype string, toolchain string, preset string, allowPlaceholders bool, scaffold sharedkernel.Scaffold) (sharedkernel.Scaffold, error) {
+	profile = NormalizeProfile(profile)
 	if !IsSupportedProfile(profile) {
-		return Scaffold{}, &unsupportedValueError{field: "profile", value: profile}
+		return sharedkernel.Scaffold{}, &unsupportedValueError{field: "profile", value: profile}
 	}
 
-	resolvedArchetype := normalizeArchetype(archetype)
-	resolvedPreset := normalizePreset(preset)
+	resolvedArchetype := NormalizeArchetype(archetype)
+	resolvedPreset := NormalizePreset(preset)
 	resolvedToolchain := toolchain
-	if resolvedToolchain == "" || resolvedToolchain == toolchainAuto {
+	if resolvedToolchain == "" || resolvedToolchain == ToolchainAuto {
 		if scaffold.SetupCommand != "" || scaffold.LintCommand != "" || scaffold.TestCommand != "" || scaffold.BuildCommand != "" {
-			resolvedToolchain = inferToolchainFromCommands(GateCommands{
+			resolvedToolchain = inferToolchainFromCommands(sharedkernel.GateCommands{
 				Setup: scaffold.SetupCommand,
 				Lint:  scaffold.LintCommand,
 				Test:  scaffold.TestCommand,
@@ -900,23 +903,23 @@ func prepareScaffold(root string, profile string, archetype string, toolchain st
 			})
 		}
 		if resolvedToolchain == "" {
-			inferredToolchain, inferErr := inferToolchain(root, profile, "")
+			inferredToolchain, inferErr := InferToolchain(root, profile, "")
 			if inferErr != nil {
-				return Scaffold{}, inferErr
+				return sharedkernel.Scaffold{}, inferErr
 			}
 			resolvedToolchain = inferredToolchain
 		}
 		if resolvedToolchain == "" {
-			resolvedToolchain = defaultToolchainForProfile(profile)
+			resolvedToolchain = DefaultToolchainForProfile(profile)
 		}
 	}
 	if !IsSupportedToolchain(resolvedToolchain) {
-		resolvedToolchain = toolchainCustom
+		resolvedToolchain = ToolchainCustom
 	}
 
 	commands, err := resolveGateCommands(root, profile, resolvedToolchain, scaffold, allowPlaceholders)
 	if err != nil {
-		return Scaffold{}, err
+		return sharedkernel.Scaffold{}, err
 	}
 
 	output := scaffold
@@ -933,21 +936,21 @@ func prepareScaffold(root string, profile string, archetype string, toolchain st
 	output.AllowPlaceholders = allowPlaceholders
 	output.ProductGuardrails = defaultOrExistingGuardrails(output.ProductGuardrails, resolvedPreset)
 	if len(output.LanguageMap) == 0 {
-		output.LanguageMap = defaultLanguageMap()
+		output.LanguageMap = DefaultLanguageMap()
 	}
 	if len(output.BoundedContexts) == 0 {
-		output.BoundedContexts = defaultBoundedContexts(resolvedArchetype)
+		output.BoundedContexts = DefaultBoundedContexts(resolvedArchetype)
 	}
 	if len(output.OperationalSteps) == 0 {
-		output.OperationalSteps = defaultOperationalSteps(resolvedPreset, resolvedArchetype)
+		output.OperationalSteps = DefaultOperationalSteps(resolvedPreset, resolvedArchetype)
 	}
-	output.ReviewPolicy = reviewPolicy(resolvedPreset)
-	output.TestingPolicy = testingPolicy(resolvedPreset)
-	output.SecurityPolicy = securityPolicy(resolvedPreset)
-	output.MicroservicesPolicy = microservicesPolicy(resolvedArchetype)
-	output.FeatureFlagsPolicy = featureFlagsPolicy(resolvedArchetype)
-	output.OpenAPIPolicy = openAPIPolicy(resolvedArchetype)
-	output.CleanArchitecturePolicy = cleanArchitecturePolicy(resolvedArchetype)
+	output.ReviewPolicy = ReviewPolicy(resolvedPreset)
+	output.TestingPolicy = TestingPolicy(resolvedPreset)
+	output.SecurityPolicy = SecurityPolicy(resolvedPreset)
+	output.MicroservicesPolicy = MicroservicesPolicy(resolvedArchetype)
+	output.FeatureFlagsPolicy = FeatureFlagsPolicy(resolvedArchetype)
+	output.OpenAPIPolicy = OpenAPIPolicy(resolvedArchetype)
+	output.CleanArchitecturePolicy = CleanArchitecturePolicy(resolvedArchetype)
 
 	return output, nil
 }
@@ -957,7 +960,7 @@ func defaultOrExistingGuardrails(existing []string, preset string) []string {
 		return existing
 	}
 
-	return defaultGuardrails(preset)
+	return DefaultGuardrails(preset)
 }
 
 type unsupportedValueError struct {
@@ -967,4 +970,79 @@ type unsupportedValueError struct {
 
 func (err *unsupportedValueError) Error() string {
 	return "unsupported " + err.field + ": " + err.value
+}
+
+func fileExists(pathValue string) bool {
+	_, err := os.Stat(pathValue)
+	return err == nil
+}
+
+func readFile(pathValue string) (string, error) {
+	contents, err := os.ReadFile(pathValue)
+	if err != nil {
+		return "", err
+	}
+
+	return string(contents), nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+
+	return ""
+}
+
+func extractSection(contents, title string) (string, error) {
+	lines := strings.Split(contents, "\n")
+	start := -1
+
+	for index, line := range lines {
+		if strings.TrimSpace(line) == "## "+title {
+			start = index
+			break
+		}
+	}
+
+	if start == -1 {
+		return "", fmt.Errorf("missing canonical section: %s", title)
+	}
+
+	body := []string{}
+	for index := start + 1; index < len(lines); index++ {
+		line := lines[index]
+		if strings.HasPrefix(line, "## ") {
+			break
+		}
+
+		body = append(body, line)
+	}
+
+	return strings.TrimSpace(strings.Join(body, "\n")), nil
+}
+
+func parseGateCommands(section string) (sharedkernel.GateCommands, error) {
+	lines := strings.Split(section, "\n")
+	bullets := []string{}
+
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "- `") && strings.HasSuffix(trimmed, "`") {
+			bullets = append(bullets, strings.Trim(trimmed[2:], "`"))
+		}
+	}
+
+	if len(bullets) < 4 {
+		return sharedkernel.GateCommands{}, fmt.Errorf("quality gates section must expose setup, lint, test and build commands")
+	}
+
+	return sharedkernel.GateCommands{
+		Setup: bullets[0],
+		Lint:  bullets[1],
+		Test:  bullets[2],
+		Build: bullets[3],
+	}, nil
 }
